@@ -1,0 +1,6 @@
+{
+  "name": "JapX",
+  "description": "A social media app similar to TikTok with encrypted messaging, integrated with Japcoinpay and Jap ID.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
