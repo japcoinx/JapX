@@ -52,7 +52,7 @@ class VideoService {
                 url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
                 authorName = "Crypto.Ninja",
                 isVerified = true,
-                description = "Market analysis for today. JPC is showing strong resistance at the 1.20 mark. #CryptoTrading",
+                description = "Market analysis for today. JAP is showing strong resistance at the 1.20 mark. #CryptoTrading",
                 likes = "21.1k",
                 comments = "1447",
                 audioTrack = "LoFi Beats - Ninja"

@@ -40,29 +40,44 @@ import com.example.ui.theme.Indigo500
 
 import androidx.compose.material.icons.filled.Search
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import com.example.ui.theme.LocalThemeMode
+import com.example.ui.theme.ThemeMode
+
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MyApplicationTheme {
-                MainScreen()
+            val themeMode = remember { mutableStateOf(ThemeMode.SYSTEM) }
+            CompositionLocalProvider(LocalThemeMode provides themeMode) {
+                MyApplicationTheme {
+                    MainScreen()
+                }
             }
         }
     }
 }
 
-sealed class BottomNavItem(val route: String, val icon: ImageVector, val label: String) {
-    object Feed : BottomNavItem(Destinations.FEED, Icons.Default.Home, "Home")
-    object Explore : BottomNavItem(Destinations.EXPLORE, Icons.Default.Search, "Explore")
-    object Creator : BottomNavItem(Destinations.CREATOR, Icons.Default.AddCircle, "Create")
-    object Chat : BottomNavItem(Destinations.CHAT, Icons.Default.MailOutline, "Messages")
-    object Profile : BottomNavItem(Destinations.PROFILE, Icons.Default.AccountCircle, "Profile")
+sealed class BottomNavItem(val page: Int, val icon: ImageVector, val label: String) {
+    object Feed : BottomNavItem(0, Icons.Default.Home, "Home")
+    object Explore : BottomNavItem(1, Icons.Default.Search, "Explore")
+    object Creator : BottomNavItem(2, Icons.Default.AddCircle, "Create")
+    object Chat : BottomNavItem(3, Icons.Default.MailOutline, "Messages")
+    object Profile : BottomNavItem(4, Icons.Default.AccountCircle, "Profile")
 }
 
 @Composable
 fun MainScreen() {
     val navController = rememberNavController()
+    val pagerState = rememberPagerState(pageCount = { 5 })
+    val coroutineScope = rememberCoroutineScope()
     val items = listOf(
         BottomNavItem.Feed,
         BottomNavItem.Explore,
@@ -84,40 +99,39 @@ fun MainScreen() {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         bottomBar = {
-            NavigationBar(
-                containerColor = Slate950,
-                modifier = Modifier.border(width = 1.dp, color = Slate900)
-            ) {
-                val navBackStackEntry by navController.currentBackStackEntryAsState()
-                val currentDestination = navBackStackEntry?.destination
-                items.forEach { item ->
-                    NavigationBarItem(
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label) },
-                        selected = currentDestination?.hierarchy?.any { it.route == item.route } == true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Slate100,
-                            selectedTextColor = Slate100,
-                            indicatorColor = Slate800,
-                            unselectedIconColor = Slate500,
-                            unselectedTextColor = Slate500
-                        ),
-                        onClick = {
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
+            val navBackStackEntry by navController.currentBackStackEntryAsState()
+            val currentRoute = navBackStackEntry?.destination?.route
+            if (currentRoute == Destinations.PAGER) {
+                NavigationBar(
+                    containerColor = Slate950,
+                    modifier = Modifier.border(width = 1.dp, color = Slate900)
+                ) {
+                    val currentPage = pagerState.currentPage
+                    items.forEach { item ->
+                        NavigationBarItem(
+                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            label = { Text(item.label) },
+                            selected = currentPage == item.page,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = Slate100,
+                                selectedTextColor = Slate100,
+                                indicatorColor = Slate800,
+                                unselectedIconColor = Slate500,
+                                unselectedTextColor = Slate500
+                            ),
+                            onClick = {
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(item.page)
                                 }
-                                launchSingleTop = true
-                                restoreState = true
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
         }
     ) { innerPadding ->
         androidx.compose.foundation.layout.Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-            AppNavigation(navController = navController)
+            AppNavigation(navController = navController, pagerState = pagerState)
         }
     }
 }

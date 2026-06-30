@@ -1,6 +1,7 @@
 package com.example.features.marketplace.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,7 +31,9 @@ data class Asset(
     val assetUrl: String,
     val priceJap: Double,
     val ownershipType: String,
-    val isForSale: Boolean
+    val isForSale: Boolean,
+    val category: String,
+    val isVerifiedSeller: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,31 +44,58 @@ fun MarketplaceScreen(
     var selectedAssetToBuy by remember { mutableStateOf<Asset?>(null) }
     val walletService = remember { WalletService() }
     
-    val allAssets = remember { listOf(
-        Asset("1", "creator1", "Exclusive Cyber Punk", "https://images.unsplash.com/photo-1535295972055-1c762f4483e5?w=500&q=80", 500.0, "EXCLUSIVE", true),
-        Asset("2", "creator2", "Neon Dreams 4K", "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=500&q=80", 150.0, "PERSONAL", true),
-        Asset("3", "creator3", "Future Synth Track", "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=500&q=80", 1200.0, "COMMERCIAL", true),
-        Asset("4", "creator4", "Abstract Motion", "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&q=80", 3000.0, "FULL_OWNERSHIP", true)
-    )}
+    var allAssets by remember { mutableStateOf(listOf(
+        Asset("1", "creator1", "Exclusive Cyber Punk", "https://images.unsplash.com/photo-1535295972055-1c762f4483e5?w=500&q=80", 500.0, "EXCLUSIVE_RIGHTS", true, "Photos", true),
+        Asset("2", "creator2", "Neon Dreams 4K", "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=500&q=80", 150.0, "PERSONAL_USE", false, "Videos", false),
+        Asset("3", "creator3", "Future Synth Track", "https://images.unsplash.com/photo-1614613535308-eb5fbd3d2c17?w=500&q=80", 1200.0, "COMMERCIAL_RIGHTS", true, "Rights", true),
+        Asset("4", "creator4", "Abstract Motion", "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=500&q=80", 3000.0, "FULL_OWNERSHIP", true, "Videos", true),
+        Asset("5", "gameralex", "Pro Gaming Setup Course", "https://images.unsplash.com/photo-1542751371-adc38448a05e?w=500&q=80", 800.0, "REVENUE_SHARE", true, "Courses", true)
+    )) }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedOwnershipType by remember { mutableStateOf("ALL") }
     var maxPrice by remember { mutableStateOf(5000f) }
 
-    val ownershipTypes = listOf("ALL", "EXCLUSIVE", "PERSONAL", "COMMERCIAL", "FULL_OWNERSHIP")
+    var isManageMode by remember { mutableStateOf(false) }
+    val selectedAssetsForManagement = remember { mutableStateListOf<String>() }
+    var selectedTabIndex by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Trending", "Videos", "Photos", "Rights", "Courses", "Merch")
+    
+    val ownershipTypes = listOf("ALL", "COMMERCIAL_RIGHTS", "EXCLUSIVE_RIGHTS", "REVENUE_SHARE", "PERSONAL_USE", "FULL_OWNERSHIP")
 
     val filteredAssets = allAssets.filter { asset ->
         val matchesSearch = asset.title.contains(searchQuery, ignoreCase = true) || asset.creatorId.contains(searchQuery, ignoreCase = true)
         val matchesOwnership = selectedOwnershipType == "ALL" || asset.ownershipType == selectedOwnershipType
         val matchesPrice = asset.priceJap <= maxPrice
-        matchesSearch && matchesOwnership && matchesPrice
+        val matchesTab = selectedTabIndex == 0 || asset.category == tabs[selectedTabIndex]
+        val matchesSale = isManageMode || asset.isForSale
+        matchesSearch && matchesOwnership && matchesPrice && matchesTab && matchesSale
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Marketplace", fontWeight = FontWeight.Bold, color = Slate50) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Slate950)
+                title = { 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        coil.compose.AsyncImage(
+                            model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
+                            contentDescription = "JapX Logo",
+                            modifier = Modifier.height(28.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Marketplace", fontWeight = FontWeight.Bold, color = Slate50) 
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Slate950),
+                actions = {
+                    TextButton(onClick = { 
+                        isManageMode = !isManageMode 
+                        if (!isManageMode) selectedAssetsForManagement.clear()
+                    }) {
+                        Text(if (isManageMode) "Done" else "Manage", color = Indigo400)
+                    }
+                }
             )
         },
         containerColor = Slate950
@@ -76,16 +106,19 @@ fun MarketplaceScreen(
                 .padding(padding)
         ) {
             ScrollableTabRow(
-                selectedTabIndex = 0,
+                selectedTabIndex = selectedTabIndex,
                 containerColor = Slate950,
                 contentColor = Indigo400,
                 edgePadding = 16.dp,
                 divider = {}
             ) {
-                Tab(selected = true, onClick = { }, text = { Text("Trending", color = Indigo400) })
-                Tab(selected = false, onClick = { }, text = { Text("Videos", color = Slate400) })
-                Tab(selected = false, onClick = { }, text = { Text("Photos", color = Slate400) })
-                Tab(selected = false, onClick = { }, text = { Text("Rights", color = Slate400) })
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTabIndex == index,
+                        onClick = { selectedTabIndex = index },
+                        text = { Text(title, color = if (selectedTabIndex == index) Indigo400 else Slate400) }
+                    )
+                }
             }
 
             Column(modifier = Modifier.padding(16.dp)) {
@@ -146,10 +179,48 @@ fun MarketplaceScreen(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
             ) {
                 items(filteredAssets) { asset ->
-                    AssetCard(asset, onBuyClick = { selectedAssetToBuy = asset })
+                    AssetCard(
+                        asset = asset,
+                        isManageMode = isManageMode,
+                        isSelected = selectedAssetsForManagement.contains(asset.id),
+                        onBuyClick = { 
+                            if (isManageMode) {
+                                if (selectedAssetsForManagement.contains(asset.id)) {
+                                    selectedAssetsForManagement.remove(asset.id)
+                                } else {
+                                    selectedAssetsForManagement.add(asset.id)
+                                }
+                            } else {
+                                selectedAssetToBuy = asset 
+                            }
+                        }
+                    )
+                }
+            }
+            
+            if (isManageMode && selectedAssetsForManagement.isNotEmpty()) {
+                Button(
+                    onClick = {
+                        allAssets = allAssets.map { asset ->
+                            if (selectedAssetsForManagement.contains(asset.id)) {
+                                asset.copy(isForSale = !asset.isForSale)
+                            } else {
+                                asset
+                            }
+                        }
+                        selectedAssetsForManagement.clear()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                        .height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                ) {
+                    Text("Toggle 'For Sale' for Selected", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -165,10 +236,46 @@ fun MarketplaceScreen(
 }
 
 @Composable
-fun AssetCard(asset: Asset, onBuyClick: () -> Unit) {
+fun AssetCard(asset: Asset, isManageMode: Boolean, isSelected: Boolean, onBuyClick: () -> Unit) {
+    var showVerificationDetails by remember { mutableStateOf(false) }
+
+    if (showVerificationDetails) {
+        AlertDialog(
+            onDismissRequest = { showVerificationDetails = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Verified Seller",
+                        tint = Emerald400,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Verified Jap ID", color = Slate50)
+                }
+            },
+            text = {
+                Column {
+                    Text("Creator ID: ${asset.creatorId}", color = Slate300)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("This seller's identity has been securely verified through the centralized Jap ID system.", color = Slate400, fontSize = 14.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showVerificationDetails = false }) {
+                    Text("Close", color = Indigo400)
+                }
+            },
+            containerColor = Slate900,
+            titleContentColor = Slate50,
+            textContentColor = Slate300
+        )
+    }
+
     Card(
         colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(12.dp),
+        onClick = { if (isManageMode) onBuyClick() }
     ) {
         Column {
             Box(
@@ -193,19 +300,54 @@ fun AssetCard(asset: Asset, onBuyClick: () -> Unit) {
                 ) {
                     Text(asset.ownershipType, color = Slate50, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
+                if (isManageMode) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onBuyClick() },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp),
+                        colors = CheckboxDefaults.colors(checkedColor = Indigo400)
+                    )
+                }
             }
             Column(modifier = Modifier.padding(12.dp)) {
                 Text(asset.title, color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable(enabled = asset.isVerifiedSeller) { showVerificationDetails = true }
+                ) {
+                    Text(asset.creatorId, color = Slate400, fontSize = 10.sp)
+                    if (asset.isVerifiedSeller) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Verified Seller",
+                            tint = Emerald400,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
                 Text("Price: ${asset.priceJap} JAP", color = Indigo400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onBuyClick,
-                    modifier = Modifier.fillMaxWidth().height(32.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
-                ) {
-                    Text("Buy Now", fontSize = 12.sp)
+                if (!isManageMode) {
+                    Button(
+                        onClick = onBuyClick,
+                        modifier = Modifier.fillMaxWidth().height(32.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                    ) {
+                        Text("Buy Now", fontSize = 12.sp)
+                    }
+                } else {
+                    Text(
+                        text = if (asset.isForSale) "Status: For Sale" else "Status: Not For Sale", 
+                        color = if (asset.isForSale) Emerald400 else Slate400,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

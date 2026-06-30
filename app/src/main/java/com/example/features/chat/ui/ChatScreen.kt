@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,7 +43,13 @@ fun ChatScreen(
     contactName: String = "Alice (Encrypted)",
     onBack: () -> Unit = {}
 ) {
-    var messageText by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("drafts", Context.MODE_PRIVATE) }
+    var messageText by remember { mutableStateOf(prefs.getString("chat_draft_$contactName", "") ?: "") }
+    
+    LaunchedEffect(messageText) {
+        prefs.edit().putString("chat_draft_$contactName", messageText).apply()
+    }
     
     val messages = remember {
         mutableStateListOf(

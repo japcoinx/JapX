@@ -41,7 +41,18 @@ fun DaoScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("DAO Governance", fontWeight = FontWeight.Bold, color = Slate50) },
+                title = { 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        coil.compose.AsyncImage(
+                            model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
+                            contentDescription = "JapX Logo",
+                            modifier = Modifier.height(28.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("DAO Governance", fontWeight = FontWeight.Bold, color = Slate50) 
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Slate950)
             )
         },
@@ -55,6 +66,36 @@ fun DaoScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Slate900),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Indigo500.copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Community Revenue Sharing", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("Your share of the platform's ad revenue, tips, and marketplace fees distributed this month.", color = Slate400, fontSize = 14.sp)
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("12,450", color = Emerald400, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("JAP", color = Emerald400, fontSize = 16.sp, modifier = Modifier.padding(bottom = 6.dp))
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                        ) {
+                            Text("Claim Reward", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     "Active Proposals",
                     color = Slate300,

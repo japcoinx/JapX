@@ -1,39 +1,54 @@
 package com.example.core.navigation
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.features.chat.ui.ChatListScreen
 import com.example.features.feed.ui.FeedScreen
-import com.example.features.japid.ui.JapIdScreen
 import com.example.features.wallet.ui.WalletScreen
 
 object Destinations {
-    const val FEED = "feed"
-    const val EXPLORE = "explore"
-    const val CHAT = "chat"
-    const val CREATOR = "creator"
+    const val PAGER = "pager"
     const val WALLET = "wallet"
-    const val PROFILE = "profile"
     const val MARKETPLACE = "marketplace"
     const val DAO = "dao"
+    const val JAP_ID = "jap_id"
+    const val CHAT = "chat/{creatorName}"
 }
 
 @Composable
-fun AppNavigation(navController: NavHostController) {
-    NavHost(navController = navController, startDestination = Destinations.FEED) {
-        composable(Destinations.FEED) {
-            FeedScreen()
-        }
-        composable(Destinations.EXPLORE) {
-            com.example.features.explore.ui.ExploreScreen()
-        }
-        composable(Destinations.CHAT) {
-            ChatListScreen()
-        }
-        composable(Destinations.CREATOR) {
-            com.example.features.creator.ui.CreatorScreen()
+fun AppNavigation(navController: NavHostController, pagerState: androidx.compose.foundation.pager.PagerState) {
+    NavHost(navController = navController, startDestination = Destinations.PAGER) {
+        composable(Destinations.PAGER) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (page) {
+                    0 -> FeedScreen(
+                        onMessageCreator = { creatorName -> 
+                            navController.navigate("chat/${android.net.Uri.encode(creatorName)}") 
+                        }
+                    )
+                    1 -> com.example.features.explore.ui.ExploreScreen()
+                    2 -> com.example.features.creator.ui.CreatorScreen()
+                    3 -> ChatListScreen()
+                    4 -> com.example.features.profile.ui.ProfileScreen(
+                        onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
+                        onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
+                        onNavigateToDao = { navController.navigate(Destinations.DAO) },
+                        onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) },
+                        onMessage = { navController.navigate("chat/japcoinx") }
+                    )
+                }
+            }
         }
         composable(Destinations.WALLET) {
             WalletScreen()
@@ -44,11 +59,14 @@ fun AppNavigation(navController: NavHostController) {
         composable(Destinations.DAO) {
             com.example.features.dao.ui.DaoScreen()
         }
-        composable(Destinations.PROFILE) {
-            com.example.features.profile.ui.ProfileScreen(
-                onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
-                onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
-                onNavigateToDao = { navController.navigate(Destinations.DAO) }
+        composable(Destinations.JAP_ID) {
+            com.example.features.japid.ui.JapIdScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Destinations.CHAT) { backStackEntry ->
+            val creatorName = backStackEntry.arguments?.getString("creatorName") ?: "Unknown"
+            com.example.features.chat.ui.ChatScreen(
+                contactName = creatorName,
+                onBack = { navController.popBackStack() }
             )
         }
     }

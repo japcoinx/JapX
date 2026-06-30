@@ -29,8 +29,16 @@ import coil.compose.AsyncImage
 import com.example.ui.theme.*
 import com.example.ui.components.shimmerEffect
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShowChart
+import com.example.ui.theme.ThemeMode
 
 import androidx.compose.foundation.clickable
 import com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis
@@ -46,7 +54,9 @@ import com.patrykandpatrick.vico.compose.m3.style.m3ChartStyle
 fun ProfileScreen(
     onNavigateToWallet: () -> Unit = {},
     onNavigateToMarketplace: () -> Unit = {},
-    onNavigateToDao: () -> Unit = {}
+    onNavigateToDao: () -> Unit = {},
+    onNavigateToJapId: () -> Unit = {},
+    onMessage: () -> Unit = {}
 ) {
     var isFollowing by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -56,6 +66,9 @@ fun ProfileScreen(
     var profilePicture by remember { mutableStateOf("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80") }
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var isVerified by remember { mutableStateOf(true) }
+    var isJapIdConnected by remember { mutableStateOf(false) }
+    var accountType by remember { mutableStateOf("Creator") }
+    var bioLinks by remember { mutableStateOf(listOf<String>()) }
 
     LaunchedEffect(Unit) {
         delay(1500) // Simulate initial load
@@ -90,15 +103,33 @@ fun ProfileScreen(
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Videos", "Digital Assets")
 
+    val themeMode = com.example.ui.theme.LocalThemeMode.current
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("@japcoinx", fontWeight = FontWeight.Bold) },
+                title = { 
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        coil.compose.AsyncImage(
+                            model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
+                            contentDescription = "JapX Logo",
+                            modifier = Modifier.height(28.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("@japcoinx", fontWeight = FontWeight.Bold)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Slate950,
                     titleContentColor = Slate100
                 ),
                 actions = {
+                    IconButton(onClick = {
+                        themeMode.value = if (themeMode.value == ThemeMode.LIGHT) ThemeMode.DARK else ThemeMode.LIGHT
+                    }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Toggle Theme", tint = Slate100)
+                    }
                     IconButton(onClick = onNavigateToMarketplace) {
                         Icon(Icons.Default.ShoppingCart, contentDescription = "Marketplace", tint = Slate100)
                     }
@@ -185,6 +216,16 @@ fun ProfileScreen(
                     fontSize = 14.sp,
                     lineHeight = 20.sp
                 )
+                if (bioLinks.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    bioLinks.forEach { link ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                            Icon(Icons.Default.Link, contentDescription = null, tint = Indigo400, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(link, color = Indigo400, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -209,33 +250,30 @@ fun ProfileScreen(
                 }
                 
                 Button(
-                    onClick = { /* TODO: Share Profile */ },
+                    onClick = onMessage,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Slate800,
-                        contentColor = Slate100
+                        containerColor = Indigo600,
+                        contentColor = Slate50
                     ),
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Share Profile")
+                    Text("Message")
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            CreatorStockCard()
 
-            var isJapIdConnected by remember { mutableStateOf(false) }
+            Spacer(modifier = Modifier.height(12.dp))
             var isConnectingJapId by remember { mutableStateOf(false) }
             val coroutineScope = rememberCoroutineScope()
 
             Button(
                 onClick = { 
                     if (!isJapIdConnected) {
-                        isConnectingJapId = true
-                        coroutineScope.launch {
-                            delay(2000) // Simulate connection process
-                            isJapIdConnected = true
-                            isConnectingJapId = false
-                        }
+                        onNavigateToJapId()
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -243,19 +281,14 @@ fun ProfileScreen(
                     containerColor = if (isJapIdConnected) Emerald600 else Indigo600,
                     contentColor = Slate50
                 ),
-                shape = RoundedCornerShape(8.dp),
-                enabled = !isConnectingJapId
+                shape = RoundedCornerShape(8.dp)
             ) {
-                if (isConnectingJapId) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Slate50, strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Syncing Identity...", fontWeight = FontWeight.Bold)
-                } else if (isJapIdConnected) {
+                if (isJapIdConnected) {
                     Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Jap ID Connected", fontWeight = FontWeight.Bold)
                 } else {
-                    Text("Connect Jap ID", fontWeight = FontWeight.Bold)
+                    Text("Connect or Buy .jap ID", fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -322,28 +355,45 @@ fun ProfileScreen(
             initialName = displayName,
             initialBio = bio,
             initialProfilePicture = profilePicture,
+            initialAccountType = accountType,
+            initialBioLinks = bioLinks,
+            isJapIdConnected = isJapIdConnected,
             onDismiss = { showEditProfileDialog = false },
-            onSave = { newName, newBio, newPicture ->
+            onSave = { newName, newBio, newPicture, newType, newLinks ->
                 displayName = newName
                 bio = newBio
                 profilePicture = newPicture
+                accountType = newType
+                bioLinks = newLinks
                 showEditProfileDialog = false
             }
         )
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditProfileDialog(
     initialName: String,
     initialBio: String,
     initialProfilePicture: String,
+    initialAccountType: String,
+    initialBioLinks: List<String>,
+    isJapIdConnected: Boolean,
     onDismiss: () -> Unit,
-    onSave: (name: String, bio: String, picture: String) -> Unit
+    onSave: (name: String, bio: String, picture: String, accountType: String, links: List<String>) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var bio by remember { mutableStateOf(initialBio) }
     var picture by remember { mutableStateOf(initialProfilePicture) }
+    var accountType by remember { mutableStateOf(initialAccountType) }
+    var bioLinks by remember { mutableStateOf(initialBioLinks) }
+    
+    val isPremiumAccount = accountType != "Normal"
+    val canAddFirstLink = isPremiumAccount || isJapIdConnected
+    val canAddAdditionalLinks = isJapIdConnected
+    
+    var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -352,10 +402,47 @@ fun EditProfileDialog(
         textContentColor = Slate200,
         title = { Text("Edit Profile") },
         text = {
+            val scrollState = rememberScrollState()
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded }
+                ) {
+                    OutlinedTextField(
+                        value = accountType,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Account Type", color = Slate400) },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Slate100,
+                            unfocusedTextColor = Slate100,
+                            focusedBorderColor = Indigo500,
+                            unfocusedBorderColor = Slate700
+                        ),
+                        modifier = Modifier.fillMaxWidth().menuAnchor()
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        containerColor = Slate800
+                    ) {
+                        listOf("Normal", "Creator", "Business", "NGO", "Public Figure", "Celebrity").forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type, color = Slate100) },
+                                onClick = { 
+                                    accountType = type
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -395,11 +482,67 @@ fun EditProfileDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Links", color = Slate100, fontWeight = FontWeight.Bold)
+                
+                bioLinks.forEachIndexed { index, link ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = link,
+                            onValueChange = { newValue ->
+                                val newLinks = bioLinks.toMutableList()
+                                newLinks[index] = newValue
+                                bioLinks = newLinks
+                            },
+                            label = { Text("URL", color = Slate400) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Slate100,
+                                unfocusedTextColor = Slate100,
+                                focusedBorderColor = Indigo500,
+                                unfocusedBorderColor = Slate700
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(onClick = {
+                            val newLinks = bioLinks.toMutableList()
+                            newLinks.removeAt(index)
+                            bioLinks = newLinks
+                        }) {
+                            Icon(Icons.Default.Delete, contentDescription = "Remove Link", tint = Slate400)
+                        }
+                    }
+                }
+                
+                val canAddMore = (bioLinks.isEmpty() && canAddFirstLink) || (bioLinks.isNotEmpty() && canAddAdditionalLinks)
+                if (canAddMore) {
+                    TextButton(
+                        onClick = {
+                            val newLinks = bioLinks.toMutableList()
+                            newLinks.add("")
+                            bioLinks = newLinks
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Indigo400)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Add Link")
+                    }
+                } else {
+                    if (bioLinks.isEmpty()) {
+                        Text("Purchase .jap domain to add a link.", color = Slate400, fontSize = 12.sp)
+                    } else {
+                        Text("Purchase .jap domain to add more links.", color = Slate400, fontSize = 12.sp)
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name, bio, picture) },
+                onClick = { onSave(name, bio, picture, accountType, bioLinks) },
                 colors = ButtonDefaults.textButtonColors(contentColor = Indigo500)
             ) {
                 Text("Save")
@@ -466,6 +609,49 @@ fun VideoThumbnail(url: String) {
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
+        }
+    }
+}
+
+@Composable
+fun CreatorStockCard() {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(containerColor = Slate900),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ShowChart, contentDescription = null, tint = Emerald400)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Creator Token IPO", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Text("\$NINJA", color = Indigo400, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Token Price", color = Slate400, fontSize = 12.sp)
+                    Text("1.25 JAP", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Market Cap", color = Slate400, fontSize = 12.sp)
+                    Text("125,000 JAP", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
+                shape = RoundedCornerShape(8.dp)
+            ) {
+                Text("Buy with Japcoinpay", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }

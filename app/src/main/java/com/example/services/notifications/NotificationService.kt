@@ -76,4 +76,8 @@ class NotificationService(private val context: Context) {
     fun notifyEncryptedMessage(username: String) {
         showNotification("Encrypted Message 🔒", "You have a new encrypted message from @$username.")
     }
+
+    fun notifyStoryReaction(username: String, emoji: String) {
+        showNotification("Story Reaction 🔒", "You have a new private reaction $emoji from @$username.")
+    }
 }
