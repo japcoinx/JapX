@@ -36,7 +36,7 @@ import com.example.ui.theme.Slate950
 import com.example.ui.theme.Slate100
 import com.example.ui.theme.Slate500
 import com.example.ui.theme.Slate800
-import com.example.ui.theme.Indigo500
+import com.example.ui.theme.Gold500
 
 import androidx.compose.material.icons.filled.Search
 

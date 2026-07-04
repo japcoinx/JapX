@@ -69,7 +69,7 @@ fun ChatScreen(
                             modifier = Modifier
                                 .size(40.dp)
                                 .clip(CircleShape)
-                                .background(Indigo600),
+                                .background(Gold600),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -118,7 +118,7 @@ fun ChatScreen(
                         modifier = Modifier.weight(1f),
                         placeholder = { Text("Encrypted message...", color = Slate400) },
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Indigo400,
+                            focusedBorderColor = Gold400,
                             unfocusedBorderColor = Slate700,
                             focusedTextColor = Slate50,
                             unfocusedTextColor = Slate50
@@ -143,7 +143,7 @@ fun ChatScreen(
                         },
                         modifier = Modifier
                             .size(48.dp)
-                            .background(Indigo600, CircleShape)
+                            .background(Gold600, CircleShape)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Slate50)
                     }
@@ -168,7 +168,7 @@ fun ChatScreen(
 @Composable
 fun MessageBubble(message: Message) {
     val alignment = if (message.isFromMe) Alignment.CenterEnd else Alignment.CenterStart
-    val backgroundColor = if (message.isFromMe) Indigo600 else Slate800
+    val backgroundColor = if (message.isFromMe) Gold600 else Slate800
     val shape = if (message.isFromMe) {
         RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp)
     } else {
@@ -245,13 +245,13 @@ fun MessageStatusIndicator(status: MessageStatus) {
                 Icon(
                     Icons.Default.Check,
                     contentDescription = "Read",
-                    tint = Indigo400,
+                    tint = Gold400,
                     modifier = Modifier.size(14.dp)
                 )
                 Icon(
                     Icons.Default.Check,
                     contentDescription = "Read",
-                    tint = Indigo400,
+                    tint = Gold400,
                     modifier = Modifier.size(14.dp).offset(x = (-6).dp)
                 )
             }

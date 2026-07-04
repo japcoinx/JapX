@@ -20,6 +20,7 @@ object Destinations {
     const val MARKETPLACE = "marketplace"
     const val DAO = "dao"
     const val JAP_ID = "jap_id"
+    const val LIVESTREAM = "livestream"
     const val CHAT = "chat/{creatorName}"
 }
 
@@ -38,13 +39,14 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                         }
                     )
                     1 -> com.example.features.explore.ui.ExploreScreen()
-                    2 -> com.example.features.creator.ui.CreatorScreen()
+                    2 -> com.example.features.creator.ui.CreatorScreen(onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) })
                     3 -> ChatListScreen()
                     4 -> com.example.features.profile.ui.ProfileScreen(
                         onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
                         onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
                         onNavigateToDao = { navController.navigate(Destinations.DAO) },
                         onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) },
+                        onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) },
                         onMessage = { navController.navigate("chat/japcoinx") }
                     )
                 }
@@ -61,6 +63,9 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
         }
         composable(Destinations.JAP_ID) {
             com.example.features.japid.ui.JapIdScreen(onBack = { navController.popBackStack() })
+        }
+        composable(Destinations.LIVESTREAM) {
+            com.example.features.livestream.ui.LivestreamScreen(onBack = { navController.popBackStack() })
         }
         composable(Destinations.CHAT) { backStackEntry ->
             val creatorName = backStackEntry.arguments?.getString("creatorName") ?: "Unknown"

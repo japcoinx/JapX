@@ -70,7 +70,7 @@ fun DaoScreen(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Slate900),
                     shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Indigo500.copy(alpha = 0.5f))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold500.copy(alpha = 0.5f))
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text("Community Revenue Sharing", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -86,7 +86,7 @@ fun DaoScreen(
                         Button(
                             onClick = {},
                             modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                            colors = ButtonDefaults.buttonColors(containerColor = Gold600)
                         ) {
                             Text("Claim Reward", fontWeight = FontWeight.Bold)
                         }

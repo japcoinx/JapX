@@ -1,646 +1,289 @@
 package com.example.features.creator.ui
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import android.content.Context
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis
-import com.patrykandpatrick.vico.compose.axis.vertical.rememberStartAxis
-import com.patrykandpatrick.vico.compose.chart.Chart
-import com.patrykandpatrick.vico.compose.chart.line.lineChart
-import com.patrykandpatrick.vico.core.entry.entryModelOf
-import com.patrykandpatrick.vico.compose.style.ProvideChartStyle
-import com.patrykandpatrick.vico.compose.m3.style.m3ChartStyle
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CreatorScreen() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("drafts", Context.MODE_PRIVATE) }
-    val storyArchiveService = remember { com.example.services.story.StoryArchiveService(context) }
-
-    var selectedTabIndex by remember { mutableIntStateOf(0) }
-    var archivedStories by remember { mutableStateOf<List<com.example.services.story.ArchivedStory>>(emptyList()) }
-
-    LaunchedEffect(selectedTabIndex) {
-        if (selectedTabIndex == 1) {
-            archivedStories = storyArchiveService.getArchivedStories()
-        }
-    }
-
-    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
-    var descriptionText by remember { mutableStateOf(prefs.getString("creator_draft", "") ?: "") }
-    
-    LaunchedEffect(descriptionText) {
-        prefs.edit().putString("creator_draft", descriptionText).apply()
-    }
-    var isUploading by remember { mutableStateOf(false) }
-    var uploadSuccess by remember { mutableStateOf(false) }
-    val coroutineScope = rememberCoroutineScope()
-
-    var trimRange by remember { mutableStateOf(0f..100f) }
-    var selectedFilter by remember { mutableStateOf("Normal") }
-    val filters = listOf("Normal", "B&W", "Vintage", "Vibrant", "Cinematic")
-
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        selectedVideoUri = uri
-        uploadSuccess = false
-    }
-    
-    val recordLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                selectedVideoUri = uri
-                uploadSuccess = false
-            }
-        }
-    }
+fun CreatorScreen(
+    onNavigateToLivestream: () -> Unit = {}
+) {
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Dashboard", "Create Post", "Juno AI", "Community", "Moderation")
 
     Scaffold(
+        containerColor = Slate950,
         topBar = {
             Column {
-                TopAppBar(
-                    title = { 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            coil.compose.AsyncImage(
-                                model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
-                                contentDescription = "JapX Logo",
-                                modifier = Modifier.height(28.dp),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Fit
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Creator Studio", fontWeight = FontWeight.Bold)
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Slate950,
-                        titleContentColor = Slate100
-                    ),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 16.dp)
+                        .padding(top = 24.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Creator Studio", color = Slate50, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    IconButton(
+                        onClick = onNavigateToLivestream,
+                        modifier = Modifier.background(Gold500.copy(alpha = 0.2f), CircleShape)
+                    ) {
+                        Icon(Icons.Default.Videocam, contentDescription = "Go Live", tint = Gold400)
+                    }
+                }
+                
                 ScrollableTabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor = Slate950,
-                    contentColor = Indigo400,
-                    divider = {},
-                    edgePadding = 0.dp
+                    selectedTabIndex = selectedTab,
+                    containerColor = Color.Transparent,
+                    contentColor = Gold400,
+                    edgePadding = 24.dp,
+                    indicator = { tabPositions ->
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            color = Gold400
+                        )
+                    },
+                    divider = {}
                 ) {
-                    Tab(
-                        selected = selectedTabIndex == 0,
-                        onClick = { selectedTabIndex = 0 },
-                        text = { Text("Create Post", color = if (selectedTabIndex == 0) Indigo400 else Slate400) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 1,
-                        onClick = { selectedTabIndex = 1 },
-                        text = { Text("Juno AI", color = if (selectedTabIndex == 1) Indigo400 else Slate400) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 2,
-                        onClick = { selectedTabIndex = 2 },
-                        text = { Text("IPO", color = if (selectedTabIndex == 2) Indigo400 else Slate400) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 3,
-                        onClick = { selectedTabIndex = 3 },
-                        text = { Text("Viral Pool", color = if (selectedTabIndex == 3) Indigo400 else Slate400) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 4,
-                        onClick = { selectedTabIndex = 4 },
-                        text = { Text("Archive", color = if (selectedTabIndex == 4) Indigo400 else Slate400) }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 5,
-                        onClick = { selectedTabIndex = 5 },
-                        text = { Text("Moderation", color = if (selectedTabIndex == 5) Indigo400 else Slate400) }
-                    )
-                }
-            }
-        },
-        containerColor = Slate950
-    ) { padding ->
-        if (selectedTabIndex == 0) {
-            JueUploadWizard(modifier = Modifier.padding(padding))
-        } else if (selectedTabIndex == 1) {
-            JunoAiTab(padding = padding)
-        } else if (selectedTabIndex == 2) {
-            CreatorIpoTab(padding = padding)
-        } else if (selectedTabIndex == 3) {
-            ViralPoolTab(padding = padding)
-        } else if (selectedTabIndex == 4) {
-            androidx.compose.foundation.lazy.LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                if (archivedStories.isEmpty()) {
-                    item {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("No archived stories yet", color = Slate400)
-                        }
-                    }
-                } else {
-                    items(archivedStories.size) { index ->
-                        val story = archivedStories[index]
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Slate900),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                coil.compose.AsyncImage(
-                                    model = story.authorImageUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(CircleShape),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                                )
-                                Spacer(modifier = Modifier.width(16.dp))
-                                Column {
-                                    Text("Archived Story", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("Expired after 24hrs", color = Slate400, fontSize = 12.sp)
-                                    if (story.isCloseFriends) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text("Close Friends Only", color = Emerald400, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                    tabs.forEachIndexed { index, title ->
+                        Tab(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            text = { 
+                                Text(
+                                    title, 
+                                    color = if (selectedTab == index) Gold400 else Slate400,
+                                    fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
+                                ) 
                             }
-                        }
-                    }
-                }
-            }
-        } else if (selectedTabIndex == 5) {
-            CreatorModerationTab(padding = padding)
-        } else {
-            CreatorDashboard(padding = padding)
-        }
-    }
-}
-
-@Composable
-fun JunoAiTab(padding: PaddingValues) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Indigo400, modifier = Modifier.size(64.dp))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Juno AI Copilot", style = MaterialTheme.typography.headlineMedium, color = Slate50, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Your AI assistant for content creation", color = Slate400, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        val actions = listOf("Write Captions", "Generate Subtitles", "Translate Videos", "Create Thumbnails", "Analyze Audience Behavior")
-        actions.forEach { action ->
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = Slate900),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-            ) {
-                Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.StarBorder, contentDescription = null, tint = Emerald400)
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Text(action, color = Slate100, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun CreatorIpoTab(padding: PaddingValues) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(Icons.Default.ShowChart, contentDescription = null, tint = Emerald400, modifier = Modifier.size(64.dp))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Creator IPO", style = MaterialTheme.typography.headlineMedium, color = Slate50, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Launch your own token. Fans invest directly in you using \$JAP.", color = Slate400, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        OutlinedTextField(
-            value = "",
-            onValueChange = { },
-            label = { Text("Token Ticker (e.g. FOOT)") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Slate50,
-                unfocusedTextColor = Slate50,
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        OutlinedTextField(
-            value = "",
-            onValueChange = { },
-            label = { Text("Initial Supply") },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Slate50,
-                unfocusedTextColor = Slate50,
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-        
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = {},
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Emerald600)
-        ) {
-            Text("Issue Creator Token", fontWeight = FontWeight.Bold)
-        }
-
-        Spacer(modifier = Modifier.height(48.dp))
-        Text("Trending IPOs", color = Slate50, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
-        Spacer(modifier = Modifier.height(16.dp))
-
-        TrendingIpoCard(
-            ticker = "\$NINJA",
-            creatorName = "Crypto Ninja",
-            price = "1.25 JAP",
-            marketCap = "125,000 JAP",
-            chartData = listOf(0.8f, 0.9f, 0.85f, 1.0f, 1.1f, 1.15f, 1.25f)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        TrendingIpoCard(
-            ticker = "\$CHEF",
-            creatorName = "Chef Maria",
-            price = "0.45 JAP",
-            marketCap = "45,000 JAP",
-            chartData = listOf(0.2f, 0.25f, 0.3f, 0.28f, 0.35f, 0.4f, 0.45f)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        TrendingIpoCard(
-            ticker = "\$GAME",
-            creatorName = "Gamer Alex",
-            price = "2.10 JAP",
-            marketCap = "840,000 JAP",
-            chartData = listOf(1.5f, 1.6f, 1.55f, 1.7f, 1.8f, 2.0f, 2.10f)
-        )
-    }
-}
-
-@Composable
-fun TrendingIpoCard(ticker: String, creatorName: String, price: String, marketCap: String, chartData: List<Float>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Slate900),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column {
-                    Text(ticker, color = Indigo400, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(creatorName, color = Slate400, fontSize = 14.sp)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(price, color = Emerald400, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("MCap: $marketCap", color = Slate500, fontSize = 12.sp)
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // Recharts-like Chart visualization for 30-day performance
-            val chartEntryModel = entryModelOf(*chartData.toTypedArray())
-            ProvideChartStyle(m3ChartStyle(entityColors = listOf(Emerald400))) {
-                Chart(
-                    chart = lineChart(),
-                    model = chartEntryModel,
-                    startAxis = rememberStartAxis(),
-                    bottomAxis = rememberBottomAxis(),
-                    modifier = Modifier.height(120.dp).fillMaxWidth()
-                )
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Button(
-                    onClick = {},
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800)
-                ) {
-                    Text("Details", color = Slate200)
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Button(
-                    onClick = {},
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
-                ) {
-                    Text("Buy Token", color = Slate50)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun ViralPoolTab(padding: PaddingValues) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(Icons.Default.Whatshot, contentDescription = null, tint = Rose400, modifier = Modifier.size(64.dp))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Viral-to-Earn Rewards", style = MaterialTheme.typography.headlineMedium, color = Slate50, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Earn JAP automatically as your content reaches engagement milestones.", color = Slate400, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Current Active Goals", color = Slate200, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("10,000 Views", color = Slate400)
-                    Text("100 JAP", color = Emerald400, fontWeight = FontWeight.Bold)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { 0.75f }, modifier = Modifier.fillMaxWidth(), color = Indigo500, trackColor = Slate800)
-                
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("100,000 Views", color = Slate400)
-                    Text("1,000 JAP", color = Emerald400, fontWeight = FontWeight.Bold)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                LinearProgressIndicator(progress = { 0.15f }, modifier = Modifier.fillMaxWidth(), color = Indigo500, trackColor = Slate800)
-            }
-        }
-    }
-}
-
-@Composable
-fun CreatorModerationTab(padding: PaddingValues) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(24.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(Icons.Default.Security, contentDescription = null, tint = Indigo400, modifier = Modifier.size(64.dp))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("Community Moderation", style = MaterialTheme.typography.headlineMedium, color = Slate50, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(8.dp))
-        Text("Tools to keep your JapX community safe and engaging.", color = Slate400, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        
-        Spacer(modifier = Modifier.height(32.dp))
-        
-        // Community Guidelines
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Rule, contentDescription = null, tint = Emerald400)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Community Guidelines", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Set the rules for your community members.", color = Slate400, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = {},
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800)
-                ) {
-                    Text("Edit Guidelines", color = Slate200)
-                }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // Pending Content
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PendingActions, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFF59E0B))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Content Review", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
-                    Badge(containerColor = Rose500) { Text("3", color = Color.White) }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Approve or reject community-submitted content.", color = Slate400, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = {},
-                    modifier = Modifier.fillMaxWidth().height(40.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800)
-                ) {
-                    Text("Review Queue", color = Slate200)
-                }
-            }
-        }
-        
-        Spacer(modifier = Modifier.height(16.dp))
-        
-        // Member Management
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Slate900),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.PeopleAlt, contentDescription = null, tint = Indigo400)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Member Management", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Manage roles, ban users, and review reports.", color = Slate400, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Button(
-                        onClick = {},
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Slate800)
-                    ) {
-                        Text("Members", color = Slate200)
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Button(
-                        onClick = {},
-                        modifier = Modifier.weight(1f).height(40.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Rose600)
-                    ) {
-                        Text("Bans & Reports", color = Slate50)
+                        )
                     }
                 }
             }
         }
+    ) { paddingValues ->
+        Box(modifier = Modifier.padding(paddingValues)) {
+            when (selectedTab) {
+                0 -> DashboardTab()
+                1 -> CreatePostTab()
+                2 -> JunoAITab()
+                3 -> CommunityTab()
+                4 -> ModerationTab()
+            }
+        }
     }
 }
 
 @Composable
-fun CreatorDashboard(padding: PaddingValues) {
-    androidx.compose.foundation.lazy.LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+fun DashboardTab() {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            Text("Story Analytics", color = Slate50, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(8.dp))
-            Text("See how your audience is reacting to your stories.", color = Slate400, fontSize = 14.sp)
-        }
-        
+        item { Spacer(modifier = Modifier.height(16.dp)) }
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Slate900),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
+                border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Top Reactions", color = Slate200, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    val model = com.patrykandpatrick.vico.core.entry.entryModelOf(
-                        1f to 120f,
-                        2f to 80f,
-                        3f to 45f,
-                        4f to 25f,
-                        5f to 15f
-                    )
-                    
-                    com.patrykandpatrick.vico.compose.chart.Chart(
-                        chart = com.patrykandpatrick.vico.compose.chart.column.columnChart(
-                            columns = listOf(
-                                com.patrykandpatrick.vico.compose.component.lineComponent(
-                                    color = Indigo500,
-                                    thickness = 16.dp,
-                                    shape = com.patrykandpatrick.vico.core.component.shape.Shapes.roundedCornerShape(topLeftPercent = 50, topRightPercent = 50)
-                                )
-                            )
-                        ),
-                        model = model,
-                        startAxis = com.patrykandpatrick.vico.compose.axis.vertical.rememberStartAxis(
-                            label = com.patrykandpatrick.vico.compose.component.textComponent(color = Slate400),
-                            axis = null,
-                            tick = null,
-                            guideline = com.patrykandpatrick.vico.compose.component.lineComponent(color = Slate800, thickness = 1.dp)
-                        ),
-                        bottomAxis = com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis(
-                            label = com.patrykandpatrick.vico.compose.component.textComponent(color = Slate400),
-                            valueFormatter = { value, _ -> 
-                                when(value.toInt()) {
-                                    1 -> "❤️"
-                                    2 -> "🔥"
-                                    3 -> "😂"
-                                    4 -> "😮"
-                                    5 -> "😢"
-                                    else -> ""
-                                }
-                            },
-                            axis = null,
-                            tick = null,
-                            guideline = null
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(200.dp)
-                    )
+                Column(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.GeneratingTokens, contentDescription = null, tint = Gold400)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Total Earnings (Solana)", color = Slate300, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text("12,450.00 JAP", color = Slate50, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("+450.00 JAP this week", color = Emerald400, fontSize = 14.sp)
                 }
             }
         }
         
         item {
-            Text("Recent Viewers", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-        
-        items(5) { index ->
-            val viewers = listOf("Alice", "Bob", "Charlie", "David", "Eve")
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier.size(48.dp).clip(CircleShape).background(Slate800),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(viewers[index].first().toString(), color = Slate300, fontWeight = FontWeight.Bold)
-                }
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(viewers[index], color = Slate100, fontWeight = FontWeight.Bold)
-                    Text("Viewed your story 2h ago", color = Slate400, fontSize = 12.sp)
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(Icons.Default.Visibility, contentDescription = "Viewed", tint = Slate500, modifier = Modifier.size(20.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                AnalyticsCard(title = "Followers", value = "1,050", icon = Icons.Default.People, modifier = Modifier.weight(1f))
+                AnalyticsCard(title = "Views", value = "24.5K", icon = Icons.Default.Visibility, modifier = Modifier.weight(1f))
             }
         }
+        
+        item {
+            Text("Recent Posts", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        }
+        
+        items(3) { index ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Slate900),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(48.dp).background(Slate800, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Image, contentDescription = null, tint = Slate500)
+                    }
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Exclusive NFT Drop", color = Slate50, fontWeight = FontWeight.Bold)
+                        Text("Published 2 days ago", color = Slate400, fontSize = 12.sp)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("1.2K", color = Slate50, fontWeight = FontWeight.Bold)
+                        Text("Views", color = Slate400, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        item { Spacer(modifier = Modifier.height(100.dp)) }
+    }
+}
+
+@Composable
+fun AnalyticsCard(title: String, value: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = Slate900),
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Icon(icon, contentDescription = null, tint = Gold400, modifier = Modifier.size(24.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(title, color = Slate400, fontSize = 14.sp)
+            Text(value, color = Slate50, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun CreatePostTab() {
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+        Spacer(modifier = Modifier.height(16.dp))
+        OutlinedTextField(
+            value = "",
+            onValueChange = {},
+            placeholder = { Text("What's on your mind?", color = Slate500) },
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Slate900,
+                unfocusedContainerColor = Slate900,
+                focusedBorderColor = Gold500,
+                unfocusedBorderColor = Slate800,
+                focusedTextColor = Slate50,
+                unfocusedTextColor = Slate50
+            ),
+            shape = RoundedCornerShape(16.dp)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Button(
+                onClick = {},
+                colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Image, contentDescription = null, tint = Slate300)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Media", color = Slate300)
+            }
+            Button(
+                onClick = {},
+                colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+                modifier = Modifier.weight(1f).height(50.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Poll, contentDescription = null, tint = Slate300)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Poll", color = Slate300)
+            }
+        }
+        Spacer(modifier = Modifier.height(32.dp))
+        Button(
+            onClick = {},
+            colors = ButtonDefaults.buttonColors(containerColor = Gold600),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Text("Publish Post", color = Slate50, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun JunoAITab() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier.size(100.dp).background(Slate900, CircleShape).border(2.dp, Gold500, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold400, modifier = Modifier.size(48.dp))
+        }
+        Spacer(modifier = Modifier.height(24.dp))
+        Text("Juno AI Assistant", color = Slate50, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Let Juno analyze your metrics and suggest content ideas to grow your audience.", color = Slate400, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        
+        Spacer(modifier = Modifier.height(48.dp))
+        Button(
+            onClick = {},
+            colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(Icons.Default.Lightbulb, contentDescription = null, tint = Gold400)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Generate Content Ideas", color = Slate50, fontWeight = FontWeight.Medium)
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Button(
+            onClick = {},
+            colors = ButtonDefaults.buttonColors(containerColor = Slate800),
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(Icons.Default.Analytics, contentDescription = null, tint = Emerald400)
+            Spacer(modifier = Modifier.width(12.dp))
+            Text("Analyze Engagement", color = Slate50, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+fun CommunityTab() {
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.People, contentDescription = null, tint = Slate500, modifier = Modifier.size(64.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("Community Hub", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Engage with your top supporters.", color = Slate400)
+    }
+}
+
+@Composable
+fun ModerationTab() {
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Icon(Icons.Default.Shield, contentDescription = null, tint = Slate500, modifier = Modifier.size(64.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("Moderation Tools", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Keep your community safe.", color = Slate400)
     }
 }

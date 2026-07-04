@@ -43,6 +43,7 @@ media3 = "1.5.1"
 vico = "1.15.0"
 
 [libraries]
+solana-sdk = { module = "foundation.metaplex:solana", version = "0.3.0-beta1" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

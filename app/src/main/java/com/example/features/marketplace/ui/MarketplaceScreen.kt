@@ -93,7 +93,7 @@ fun MarketplaceScreen(
                         isManageMode = !isManageMode 
                         if (!isManageMode) selectedAssetsForManagement.clear()
                     }) {
-                        Text(if (isManageMode) "Done" else "Manage", color = Indigo400)
+                        Text(if (isManageMode) "Done" else "Manage", color = Gold400)
                     }
                 }
             )
@@ -108,7 +108,7 @@ fun MarketplaceScreen(
             ScrollableTabRow(
                 selectedTabIndex = selectedTabIndex,
                 containerColor = Slate950,
-                contentColor = Indigo400,
+                contentColor = Gold400,
                 edgePadding = 16.dp,
                 divider = {}
             ) {
@@ -116,7 +116,7 @@ fun MarketplaceScreen(
                     Tab(
                         selected = selectedTabIndex == index,
                         onClick = { selectedTabIndex = index },
-                        text = { Text(title, color = if (selectedTabIndex == index) Indigo400 else Slate400) }
+                        text = { Text(title, color = if (selectedTabIndex == index) Gold400 else Slate400) }
                     )
                 }
             }
@@ -128,11 +128,11 @@ fun MarketplaceScreen(
                     placeholder = { Text("Search assets...", color = Slate400) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Indigo400,
+                        focusedBorderColor = Gold400,
                         unfocusedBorderColor = Slate700,
                         focusedTextColor = Slate50,
                         unfocusedTextColor = Slate50,
-                        cursorColor = Indigo400
+                        cursorColor = Gold400
                     ),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
@@ -150,7 +150,7 @@ fun MarketplaceScreen(
                             onClick = { selectedOwnershipType = type },
                             label = { Text(type, fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Indigo600,
+                                selectedContainerColor = Gold600,
                                 selectedLabelColor = Slate50,
                                 containerColor = Slate800,
                                 labelColor = Slate300
@@ -168,8 +168,8 @@ fun MarketplaceScreen(
                     onValueChange = { maxPrice = it },
                     valueRange = 0f..5000f,
                     colors = SliderDefaults.colors(
-                        thumbColor = Indigo400,
-                        activeTrackColor = Indigo400,
+                        thumbColor = Gold400,
+                        activeTrackColor = Gold400,
                         inactiveTrackColor = Slate700
                     )
                 )
@@ -218,7 +218,7 @@ fun MarketplaceScreen(
                         .fillMaxWidth()
                         .padding(16.dp)
                         .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold600)
                 ) {
                     Text("Toggle 'For Sale' for Selected", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
@@ -263,7 +263,7 @@ fun AssetCard(asset: Asset, isManageMode: Boolean, isSelected: Boolean, onBuyCli
             },
             confirmButton = {
                 TextButton(onClick = { showVerificationDetails = false }) {
-                    Text("Close", color = Indigo400)
+                    Text("Close", color = Gold400)
                 }
             },
             containerColor = Slate900,
@@ -307,7 +307,7 @@ fun AssetCard(asset: Asset, isManageMode: Boolean, isSelected: Boolean, onBuyCli
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp),
-                        colors = CheckboxDefaults.colors(checkedColor = Indigo400)
+                        colors = CheckboxDefaults.colors(checkedColor = Gold400)
                     )
                 }
             }
@@ -330,14 +330,14 @@ fun AssetCard(asset: Asset, isManageMode: Boolean, isSelected: Boolean, onBuyCli
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("Price: ${asset.priceJap} JAP", color = Indigo400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Price: ${asset.priceJap} JAP", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(12.dp))
                 if (!isManageMode) {
                     Button(
                         onClick = onBuyClick,
                         modifier = Modifier.fillMaxWidth().height(32.dp),
                         contentPadding = PaddingValues(0.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold600)
                     ) {
                         Text("Buy Now", fontSize = 12.sp)
                     }
@@ -369,6 +369,15 @@ fun CheckoutBottomSheet(
     val networkFee = 0.5
     val totalAmount = asset.priceJap + networkFee
 
+    val ownershipDescription = when(asset.ownershipType) {
+        "EXCLUSIVE_RIGHTS" -> "Full exclusive rights. No other copies will be sold."
+        "COMMERCIAL_RIGHTS" -> "Unlimited use for commercial projects and ads."
+        "REVENUE_SHARE" -> "Earn a percentage of future platform revenue."
+        "PERSONAL_USE" -> "For personal, non-commercial use only."
+        "FULL_OWNERSHIP" -> "Complete transfer of IP and copyright."
+        else -> "Standard platform license."
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -389,9 +398,10 @@ fun CheckoutBottomSheet(
                     modifier = Modifier.size(64.dp)
                 )
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Purchase Successful!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Rights Acquired!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("You now own ${asset.title}", color = Slate300, fontSize = 14.sp)
+                Text("You have successfully purchased rights for:", color = Slate300, fontSize = 14.sp)
+                Text(asset.title, color = Gold400, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                 Spacer(modifier = Modifier.height(32.dp))
                 Button(
                     onClick = onDismiss,
@@ -401,13 +411,23 @@ fun CheckoutBottomSheet(
                     Text("Done")
                 }
             } else {
-                Text(
-                    text = "Checkout",
-                    color = Slate50,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 16.dp).align(Alignment.Start)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Buy Rights",
+                        color = Slate50,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Secure", tint = Emerald400, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Secure Checkout", color = Emerald400, fontSize = 12.sp)
+                    }
+                }
     
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     AsyncImage(
@@ -427,12 +447,25 @@ fun CheckoutBottomSheet(
                 }
     
                 Spacer(modifier = Modifier.height(24.dp))
-                HorizontalDivider(color = Slate800, thickness = 1.dp)
+                
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF312E81).copy(alpha = 0.3f)),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Rights Included", color = Color(0xFFC7D2FE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(asset.ownershipType.replace("_", " "), color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(ownershipDescription, color = Slate300, fontSize = 13.sp)
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(24.dp))
     
-                CheckoutRow(label = "Ownership Type", value = asset.ownershipType)
-                Spacer(modifier = Modifier.height(12.dp))
-                CheckoutRow(label = "Price", value = "${asset.priceJap} JAP", valueColor = Indigo400)
+                CheckoutRow(label = "Asset Price", value = "${asset.priceJap} JAP")
                 Spacer(modifier = Modifier.height(12.dp))
                 CheckoutRow(label = "Network Fee", value = "$networkFee JAP")
                 
@@ -441,15 +474,15 @@ fun CheckoutBottomSheet(
                 Spacer(modifier = Modifier.height(24.dp))
                 
                 CheckoutRow(
-                    label = "Total (JAP)", 
-                    value = "$totalAmount", 
+                    label = "Total to Pay", 
+                    value = "$totalAmount JAP", 
                     valueColor = Emerald400, 
                     isTotal = true
                 )
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Current Balance: $balance JAP",
+                    text = "Wallet Balance: $balance JAP",
                     color = if (balance >= totalAmount) Slate400 else Color.Red.copy(alpha = 0.8f),
                     fontSize = 12.sp,
                     modifier = Modifier.align(Alignment.Start)
@@ -472,18 +505,20 @@ fun CheckoutBottomSheet(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(54.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (balance >= totalAmount) Indigo600 else Slate700
+                        containerColor = if (balance >= totalAmount) Gold600 else Slate700
                     ),
-                    shape = RoundedCornerShape(25.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = !isPurchasing && balance >= totalAmount
                 ) {
                     if (isPurchasing) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Slate50, strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Processing Secure Transfer...", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                     } else {
                         Text(
-                            text = if (balance >= totalAmount) "Confirm Wallet Transfer" else "Insufficient Balance", 
+                            text = if (balance >= totalAmount) "Pay with Wallet" else "Insufficient Balance", 
                             fontSize = 16.sp, 
                             fontWeight = FontWeight.Bold
                         )

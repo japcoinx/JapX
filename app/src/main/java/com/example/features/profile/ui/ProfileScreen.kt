@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Videocam
 import com.example.ui.theme.ThemeMode
 
 import androidx.compose.foundation.clickable
@@ -56,6 +58,7 @@ fun ProfileScreen(
     onNavigateToMarketplace: () -> Unit = {},
     onNavigateToDao: () -> Unit = {},
     onNavigateToJapId: () -> Unit = {},
+    onNavigateToLivestream: () -> Unit = {},
     onMessage: () -> Unit = {}
 ) {
     var isFollowing by remember { mutableStateOf(false) }
@@ -65,8 +68,9 @@ fun ProfileScreen(
     var bio by remember { mutableStateOf("Digital creator & AI enthusiast \nBuilding the future of short-form video") }
     var profilePicture by remember { mutableStateOf("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80") }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showDomainMarketplace by remember { mutableStateOf(false) }
     var isVerified by remember { mutableStateOf(true) }
-    var isJapIdConnected by remember { mutableStateOf(false) }
+    var isJapIdConnected by remember { mutableStateOf(true) }
     var accountType by remember { mutableStateOf("Creator") }
     var bioLinks by remember { mutableStateOf(listOf<String>()) }
 
@@ -137,7 +141,7 @@ fun ProfileScreen(
                         Icon(Icons.Default.List, contentDescription = "DAO", tint = Slate100)
                     }
                     IconButton(onClick = onNavigateToWallet) {
-                        Text("JAP", color = Indigo400, fontWeight = FontWeight.Bold)
+                        Text("JAP", color = Gold400, fontWeight = FontWeight.Bold)
                     }
                 }
             )
@@ -204,7 +208,7 @@ fun ProfileScreen(
                         Icon(
                             imageVector = Icons.Default.CheckCircle,
                             contentDescription = "Verified Badge",
-                            tint = Indigo400,
+                            tint = Gold400,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -220,9 +224,9 @@ fun ProfileScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     bioLinks.forEach { link ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = Indigo400, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Link, contentDescription = null, tint = Gold400, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(link, color = Indigo400, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(link, color = Gold400, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -250,15 +254,17 @@ fun ProfileScreen(
                 }
                 
                 Button(
-                    onClick = onMessage,
+                    onClick = { showDomainMarketplace = true },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Indigo600,
+                        containerColor = Gold600,
                         contentColor = Slate50
                     ),
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("Message")
+                    Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Domains")
                 }
             }
 
@@ -270,24 +276,27 @@ fun ProfileScreen(
             var isConnectingJapId by remember { mutableStateOf(false) }
             val coroutineScope = rememberCoroutineScope()
 
-            Button(
-                onClick = { 
-                    if (!isJapIdConnected) {
-                        onNavigateToJapId()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isJapIdConnected) Emerald600 else Indigo600,
-                    contentColor = Slate50
-                ),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                if (isJapIdConnected) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Jap ID Connected", fontWeight = FontWeight.Bold)
-                } else {
+            if (isJapIdConnected) {
+                com.example.features.japid.ui.JapIdProfileComponent(
+                    profile = com.example.features.japid.ui.JapIdProfile(
+                        avatarUrl = profilePicture,
+                        username = "${displayName.lowercase().replace(" ", "")}.jap",
+                        isVerified = true,
+                        verificationType = "Verified $accountType",
+                        reputationScore = 942
+                    ),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            } else {
+                Button(
+                    onClick = { onNavigateToJapId() },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Gold600,
+                        contentColor = Slate50
+                    ),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
                     Text("Connect or Buy .jap ID", fontWeight = FontWeight.Bold)
                 }
             }
@@ -303,7 +312,7 @@ fun ProfileScreen(
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = Slate950,
-                contentColor = Indigo400,
+                contentColor = Gold400,
                 divider = {}
             ) {
                 tabs.forEachIndexed { index, title ->
@@ -313,7 +322,7 @@ fun ProfileScreen(
                         text = { 
                             Text(
                                 text = title,
-                                color = if (selectedTab == index) Indigo400 else Slate400,
+                                color = if (selectedTab == index) Gold400 else Slate400,
                                 fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -369,6 +378,14 @@ fun ProfileScreen(
             }
         )
     }
+
+    if (showDomainMarketplace) {
+        val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        DomainMarketplaceBottomSheet(
+            onDismiss = { showDomainMarketplace = false },
+            sheetState = sheetState
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -422,7 +439,7 @@ fun EditProfileDialog(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Slate100,
                             unfocusedTextColor = Slate100,
-                            focusedBorderColor = Indigo500,
+                            focusedBorderColor = Gold500,
                             unfocusedBorderColor = Slate700
                         ),
                         modifier = Modifier.fillMaxWidth().menuAnchor()
@@ -450,7 +467,7 @@ fun EditProfileDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Slate100,
                         unfocusedTextColor = Slate100,
-                        focusedBorderColor = Indigo500,
+                        focusedBorderColor = Gold500,
                         unfocusedBorderColor = Slate700
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -463,7 +480,7 @@ fun EditProfileDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Slate100,
                         unfocusedTextColor = Slate100,
-                        focusedBorderColor = Indigo500,
+                        focusedBorderColor = Gold500,
                         unfocusedBorderColor = Slate700
                     ),
                     modifier = Modifier.fillMaxWidth(),
@@ -477,7 +494,7 @@ fun EditProfileDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Slate100,
                         unfocusedTextColor = Slate100,
-                        focusedBorderColor = Indigo500,
+                        focusedBorderColor = Gold500,
                         unfocusedBorderColor = Slate700
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -502,7 +519,7 @@ fun EditProfileDialog(
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Slate100,
                                 unfocusedTextColor = Slate100,
-                                focusedBorderColor = Indigo500,
+                                focusedBorderColor = Gold500,
                                 unfocusedBorderColor = Slate700
                             ),
                             modifier = Modifier.weight(1f)
@@ -525,7 +542,7 @@ fun EditProfileDialog(
                             newLinks.add("")
                             bioLinks = newLinks
                         },
-                        colors = ButtonDefaults.textButtonColors(contentColor = Indigo400)
+                        colors = ButtonDefaults.textButtonColors(contentColor = Gold400)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -543,7 +560,7 @@ fun EditProfileDialog(
         confirmButton = {
             TextButton(
                 onClick = { onSave(name, bio, picture, accountType, bioLinks) },
-                colors = ButtonDefaults.textButtonColors(contentColor = Indigo500)
+                colors = ButtonDefaults.textButtonColors(contentColor = Gold500)
             ) {
                 Text("Save")
             }
@@ -630,7 +647,7 @@ fun CreatorStockCard() {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Creator Token IPO", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Text("\$NINJA", color = Indigo400, fontWeight = FontWeight.Bold)
+                Text("\$NINJA", color = Gold400, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(16.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -647,7 +664,7 @@ fun CreatorStockCard() {
             Button(
                 onClick = {},
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold600),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("Buy with Japcoinpay", fontWeight = FontWeight.Bold)
@@ -790,7 +807,7 @@ fun RewardStatsChart() {
         }
         Spacer(modifier = Modifier.height(16.dp))
         ProvideChartStyle(m3ChartStyle(
-            entityColors = listOf(Indigo400)
+            entityColors = listOf(Gold400)
         )) {
             Chart(
                 chart = lineChart(),
@@ -838,7 +855,7 @@ fun DigitalAssetCard(asset: DigitalAsset) {
                     Box(
                         modifier = Modifier
                             .padding(8.dp)
-                            .background(Indigo600.copy(alpha = 0.9f), RoundedCornerShape(4.dp))
+                            .background(Gold600.copy(alpha = 0.9f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                             .align(Alignment.TopEnd)
                     ) {

@@ -1,0 +1,1 @@
+Implemented Multi-Network Provider utility in the core/network layer supporting Solana, Polygon, and Ethereum. Integrated it with WalletService and Wallet/Marketplace services to ensure cross-chain asset compatibility.

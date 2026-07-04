@@ -154,7 +154,7 @@ fun FeedScreen(
                     Box(modifier = Modifier
                         .size(16.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Indigo500, Purple400)))
+                        .background(Brush.linearGradient(listOf(Gold500, Purple400)))
                     )
                     Text("JapID: @vortex_01", color = Slate50, fontSize = 10.sp, fontWeight = FontWeight.Medium)
                 }
@@ -219,15 +219,15 @@ fun FeedScreen(
                 modifier = Modifier
                     .width(56.dp)
                     .height(64.dp)
-                    .background(Indigo600.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                    .border(1.dp, Indigo500.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
+                    .background(Gold600.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
+                    .border(1.dp, Gold500.copy(alpha = 0.3f), RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Box(modifier = Modifier.size(20.dp).border(2.dp, Indigo400, CircleShape), contentAlignment = Alignment.Center) {
-                        Box(modifier = Modifier.width(4.dp).height(8.dp).background(Indigo400, RoundedCornerShape(percent = 50)))
+                    Box(modifier = Modifier.size(20.dp).border(2.dp, Gold400, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.width(4.dp).height(8.dp).background(Gold400, RoundedCornerShape(percent = 50)))
                     }
-                    Text("ID", color = Indigo400, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Text("ID", color = Gold400, fontSize = 8.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -440,7 +440,7 @@ fun TipBottomSheet(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) Indigo600 else Slate800)
+                                .background(if (isSelected) Gold600 else Slate800)
                                 .clickable { selectedAmount = amount }
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             contentAlignment = Alignment.Center
@@ -471,7 +471,7 @@ fun TipBottomSheet(
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (balance >= selectedAmount) Indigo600 else Slate700
+                        containerColor = if (balance >= selectedAmount) Gold600 else Slate700
                     ),
                     shape = RoundedCornerShape(25.dp),
                     enabled = !isSending && balance >= selectedAmount
@@ -556,7 +556,7 @@ fun StoryItem(story: StoryModel, onClick: () -> Unit) {
                     .background(
                         if (story.isAddButton) androidx.compose.ui.graphics.SolidColor(Slate800)
                         else if (story.isCloseFriends && !story.isViewed) androidx.compose.ui.graphics.SolidColor(Emerald500)
-                        else if (!story.isViewed) Brush.linearGradient(listOf(Purple400, Indigo500))
+                        else if (!story.isViewed) Brush.linearGradient(listOf(Purple400, Gold500))
                         else androidx.compose.ui.graphics.SolidColor(Slate700)
                     )
                     .padding(if (story.isAddButton) 0.dp else 2.dp)
@@ -646,7 +646,7 @@ fun AddStoryDialog(
                 Button(
                     onClick = { isCloseFriends = false },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (!isCloseFriends) Indigo600 else Slate800
+                        containerColor = if (!isCloseFriends) Gold600 else Slate800
                     )
                 ) {
                     Text("Public", color = Slate50)
@@ -667,7 +667,7 @@ fun AddStoryDialog(
             Button(
                 onClick = { onAddStory(isCloseFriends) },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Indigo500),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold500),
                 shape = RoundedCornerShape(25.dp)
             ) {
                 Text("Upload Story", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -932,13 +932,13 @@ fun VerticalVideoFeedComponent(
                         onClick = { onTipVideo(video) },
                         modifier = Modifier
                             .size(48.dp)
-                            .background(Indigo600, CircleShape)
-                            .shadow(8.dp, spotColor = Indigo500.copy(alpha = 0.4f))
+                            .background(Gold600, CircleShape)
+                            .shadow(8.dp, spotColor = Gold500.copy(alpha = 0.4f))
                     ) {
                         Text("🎁", fontSize = 20.sp)
                     }
                     // Tip button text
-                    Text("TIP", color = Indigo400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 4.dp))
+                    Text("TIP", color = Gold400, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 4.dp))
                 }
             }
 
@@ -954,9 +954,9 @@ fun VerticalVideoFeedComponent(
                             .size(32.dp)
                             .clip(CircleShape)
                             .background(Slate700)
-                            .border(2.dp, Indigo500, CircleShape)
+                            .border(2.dp, Gold500, CircleShape)
                     ) {
-                        Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Purple600, Indigo400))))
+                        Box(modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Purple600, Gold400))))
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(video.authorName, color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -979,7 +979,7 @@ fun VerticalVideoFeedComponent(
                         modifier = Modifier.height(28.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isFollowing) Slate800 else Indigo500,
+                            containerColor = if (isFollowing) Slate800 else Gold500,
                             contentColor = Slate50
                         ),
                         shape = RoundedCornerShape(14.dp)

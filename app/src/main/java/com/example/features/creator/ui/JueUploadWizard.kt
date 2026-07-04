@@ -84,7 +84,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
         ) {
             Text(
                 text = "Step $step of 6",
-                color = Indigo400,
+                color = Gold400,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -100,7 +100,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
         LinearProgressIndicator(
             progress = { step / 6f },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(4.dp),
-            color = Indigo500,
+            color = Gold500,
             trackColor = Slate800,
         )
 
@@ -127,7 +127,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                 colors = ButtonDefaults.buttonColors(containerColor = Slate900)
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(Icons.Default.CloudUpload, contentDescription = "Upload", modifier = Modifier.size(48.dp), tint = Indigo400)
+                                    Icon(Icons.Default.CloudUpload, contentDescription = "Upload", modifier = Modifier.size(48.dp), tint = Gold400)
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text("Tap to Browse", color = Slate300)
                                 }
@@ -137,7 +137,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                 modifier = Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(16.dp)).background(Slate900),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "Video", tint = Indigo500, modifier = Modifier.size(64.dp))
+                                Icon(Icons.Default.PlayCircleOutline, contentDescription = "Video", tint = Gold500, modifier = Modifier.size(64.dp))
                                 IconButton(
                                     onClick = { selectedVideoUri = null },
                                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape)
@@ -161,7 +161,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                             items(categories) { category ->
                                 Card(
                                     onClick = { selectedCategory = category },
-                                    colors = CardDefaults.cardColors(containerColor = if (selectedCategory == category) Indigo600 else Slate900),
+                                    colors = CardDefaults.cardColors(containerColor = if (selectedCategory == category) Gold600 else Slate900),
                                     modifier = Modifier.height(80.dp),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -184,13 +184,13 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     .fillMaxWidth()
                                     .padding(vertical = 8.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selectedType == type) Indigo600.copy(alpha = 0.2f) else Slate900)
-                                    .border(1.dp, if (selectedType == type) Indigo500 else Color.Transparent, RoundedCornerShape(12.dp))
+                                    .background(if (selectedType == type) Gold600.copy(alpha = 0.2f) else Slate900)
+                                    .border(1.dp, if (selectedType == type) Gold500 else Color.Transparent, RoundedCornerShape(12.dp))
                                     .clickable { selectedType = type }
                                     .padding(16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                RadioButton(selected = selectedType == type, onClick = { selectedType = type }, colors = RadioButtonDefaults.colors(selectedColor = Indigo500, unselectedColor = Slate600))
+                                RadioButton(selected = selectedType == type, onClick = { selectedType = type }, colors = RadioButtonDefaults.colors(selectedColor = Gold500, unselectedColor = Slate600))
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Text(type, color = Slate100, fontSize = 16.sp)
                             }
@@ -214,7 +214,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                             items(rights) { right ->
                                 Card(
                                     onClick = { selectedMonetization = right },
-                                    colors = CardDefaults.cardColors(containerColor = if (selectedMonetization == right) Indigo600 else Slate900),
+                                    colors = CardDefaults.cardColors(containerColor = if (selectedMonetization == right) Gold600 else Slate900),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -233,7 +233,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                 Text("Asset Marketplace", color = Slate100, fontWeight = FontWeight.Bold)
                                 Text("List content for sale", color = Slate400, fontSize = 12.sp)
                             }
-                            Switch(checked = sellOnMarketplace, onCheckedChange = { sellOnMarketplace = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Indigo500))
+                            Switch(checked = sellOnMarketplace, onCheckedChange = { sellOnMarketplace = it }, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Gold500))
                         }
                         
                         if (sellOnMarketplace) {
@@ -243,7 +243,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                 onValueChange = { price = it },
                                 label = { Text("Price (JAP)", color = Slate400) },
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Indigo500, unfocusedBorderColor = Slate700, focusedTextColor = Slate100, unfocusedTextColor = Slate100)
+                                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Gold500, unfocusedBorderColor = Slate700, focusedTextColor = Slate100, unfocusedTextColor = Slate100)
                             )
                         }
                     }
@@ -300,7 +300,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = if (ownershipRegistered) Color(0xFF10B981) else Indigo600),
+                            colors = ButtonDefaults.buttonColors(containerColor = if (ownershipRegistered) Color(0xFF10B981) else Gold600),
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             if (isRegisteringOwnership) {
@@ -338,7 +338,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     isPublished = false
                                     ownershipRegistered = false
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = Indigo600)
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold600)
                             ) {
                                 Text("Create Another Post")
                             }
@@ -359,9 +359,9 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text("Originality Score", color = Slate400, fontSize = 12.sp)
                                         if (originalityResult != null) {
-                                            Text("${originalityResult?.scorePercentage}%", color = Indigo400, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                            Text("${originalityResult?.scorePercentage}%", color = Gold400, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                                         } else {
-                                            CircularProgressIndicator(color = Indigo400, modifier = Modifier.size(24.dp).padding(top = 4.dp))
+                                            CircularProgressIndicator(color = Gold400, modifier = Modifier.size(24.dp).padding(top = 4.dp))
                                         }
                                     }
                                 }
@@ -381,7 +381,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     if (originalityResult != null) {
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                             Text("Originality Multiplier:", color = Slate400)
-                                            Text("${originalityResult?.rewardMultiplier}x", color = Indigo400, fontWeight = FontWeight.Bold)
+                                            Text("${originalityResult?.rewardMultiplier}x", color = Gold400, fontWeight = FontWeight.Bold)
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                     }
@@ -402,12 +402,12 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     Text("Upload Boost System", color = Slate200, fontWeight = FontWeight.Bold)
                                     Text("Stake JAP to guarantee impressions", color = Slate400, fontSize = 12.sp)
                                     Spacer(modifier = Modifier.height(12.dp))
-                                    Text("${uploadBoost.toInt()} JAP = ${uploadBoost.toInt() * 50} impressions", color = Indigo400, fontWeight = FontWeight.Bold)
+                                    Text("${uploadBoost.toInt()} JAP = ${uploadBoost.toInt() * 50} impressions", color = Gold400, fontWeight = FontWeight.Bold)
                                     Slider(
                                         value = uploadBoost,
                                         onValueChange = { uploadBoost = it },
                                         valueRange = 0f..1000f,
-                                        colors = SliderDefaults.colors(thumbColor = Indigo500, activeTrackColor = Indigo500)
+                                        colors = SliderDefaults.colors(thumbColor = Gold500, activeTrackColor = Gold500)
                                     )
                                 }
                             }
@@ -418,7 +418,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("#Crypto", "#Blockchain", "#Web3").forEach { tag ->
                                     Box(modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(Slate800).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                        Text(tag, color = Indigo400, fontSize = 12.sp)
+                                        Text(tag, color = Gold400, fontSize = 12.sp)
                                     }
                                 }
                             }
@@ -435,7 +435,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().height(64.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold600),
                                 shape = RoundedCornerShape(16.dp)
                             ) {
                                 if (isPublishing) {
@@ -471,7 +471,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                 
                 Button(
                     onClick = { step++ },
-                    colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold600),
                     enabled = when (step) {
                         1 -> selectedVideoUri != null
                         2 -> selectedCategory.isNotEmpty()

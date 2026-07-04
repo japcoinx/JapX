@@ -22,20 +22,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JapIdScreen(onBack: () -> Unit = {}) {
     var domainInput by remember { mutableStateOf("") }
     var selectedVerification by remember { mutableStateOf("Anonymous") }
+    var expanded by remember { mutableStateOf(false) }
+    var selectedTld by remember { mutableStateOf(".jap") }
+    val tlds = listOf(".jap", ".kenya", ".dubai", ".singapore")
     
-    val price = remember(domainInput) {
-        if (domainInput.isEmpty()) 0.0
+    val price = remember(domainInput, selectedTld) {
+        var base = if (domainInput.isEmpty()) 0.0
         else if (domainInput.length <= 3) 500.0
         else if (domainInput.length <= 5) 100.0
         else if (domainInput.length <= 7) 20.0
         else 5.0
+        
+        if (selectedTld != ".jap") {
+            base *= 1.5 // Other premium TLDs might cost more
+        }
+        base
     }
 
     val verifications = listOf("Anonymous", "Verified Human", "Verified Creator", "Business")
@@ -82,7 +92,7 @@ fun JapIdScreen(onBack: () -> Unit = {}) {
                     modifier = Modifier
                         .size(80.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(Indigo500, Purple500))),
+                        .background(Brush.linearGradient(listOf(Gold500, Purple500))),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -109,51 +119,164 @@ fun JapIdScreen(onBack: () -> Unit = {}) {
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                OutlinedTextField(
-                    value = domainInput,
-                    onValueChange = { domainInput = it.lowercase().filter { char -> char.isLetterOrDigit() || char == '-' } },
-                    label = { Text("Enter desired name", color = Slate400) },
-                    suffix = { Text(".jap", color = Indigo400, fontWeight = FontWeight.Bold) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Slate50,
-                        unfocusedTextColor = Slate50,
-                        focusedBorderColor = Indigo500,
-                        unfocusedBorderColor = Slate700
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = domainInput,
+                        onValueChange = { domainInput = it.lowercase().filter { char -> char.isLetterOrDigit() || char == '-' } },
+                        label = { Text("Enter desired name", color = Slate400) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Slate50,
+                            unfocusedTextColor = Slate50,
+                            focusedBorderColor = Gold500,
+                            unfocusedBorderColor = Slate700
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    
+                    Box {
+                        OutlinedButton(
+                            onClick = { expanded = true },
+                            modifier = Modifier.height(56.dp).padding(top = 8.dp), // align with text field
+                            shape = RoundedCornerShape(4.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold400),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Slate700)
+                        ) {
+                            Text(selectedTld, fontWeight = FontWeight.Bold)
+                        }
+                        
+                        DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier.background(Slate800)
+                        ) {
+                            tlds.forEach { tld ->
+                                DropdownMenuItem(
+                                    text = { Text(tld, color = Slate50) },
+                                    onClick = {
+                                        selectedTld = tld
+                                        expanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 if (domainInput.isNotEmpty()) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Slate900),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text("Estimated Cost", color = Slate400, style = MaterialTheme.typography.bodyMedium)
-                                Text("$$price USDC", color = Emerald400, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            }
-                            Text("in \$JAP", color = Slate500, style = MaterialTheme.typography.bodySmall)
-                        }
+                    val coroutineScope = rememberCoroutineScope()
+                    var isChecking by remember { mutableStateOf(false) }
+                    var isAvailable by remember { mutableStateOf<Boolean?>(null) }
+                    var isPurchasing by remember { mutableStateOf(false) }
+                    var purchaseSuccess by remember { mutableStateOf(false) }
+
+                    LaunchedEffect(domainInput, selectedTld) {
+                        purchaseSuccess = false
+                        isChecking = true
+                        isAvailable = null
+                        kotlinx.coroutines.delay(800)
+                        isChecking = false
+                        isAvailable = domainInput != "satoshi" && domainInput != "japcoin"
                     }
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    Button(
-                        onClick = { /* Handle purchase */ },
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Indigo600),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Purchase ${domainInput}.jap", fontWeight = FontWeight.Bold, color = Slate50)
+
+                    if (isChecking) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = Gold500)
+                        }
+                    } else if (purchaseSuccess) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Slate900),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Emerald500.copy(alpha = 0.5f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(Icons.Default.CheckCircle, contentDescription = "Success", tint = Emerald400, modifier = Modifier.size(48.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text("Domain Acquired!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("You now own ${domainInput}${selectedTld}", color = Gold400, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else if (isAvailable == true) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Slate900),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${domainInput}${selectedTld}", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                    Text("Available", color = Emerald400, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                                
+                                Spacer(modifier = Modifier.height(16.dp))
+                                
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Estimated Cost", color = Slate400, style = MaterialTheme.typography.bodyMedium)
+                                        Text("$$price USDC", color = Emerald400, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                    Text("in \$JAP", color = Slate500, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        
+                        Spacer(modifier = Modifier.height(24.dp))
+                        
+                        Button(
+                            onClick = { 
+                                coroutineScope.launch {
+                                    isPurchasing = true
+                                    kotlinx.coroutines.delay(1500)
+                                    isPurchasing = false
+                                    purchaseSuccess = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Gold600),
+                            shape = RoundedCornerShape(8.dp),
+                            enabled = !isPurchasing
+                        ) {
+                            if (isPurchasing) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Slate50, strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text("Processing...", color = Slate50, fontWeight = FontWeight.Medium)
+                            } else {
+                                Text("Purchase ${domainInput}${selectedTld}", fontWeight = FontWeight.Bold, color = Slate50)
+                            }
+                        }
+                    } else if (isAvailable == false) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = Slate900),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, androidx.compose.ui.graphics.Color.Red.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${domainInput}${selectedTld}", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                                Text("Taken", color = androidx.compose.ui.graphics.Color.Red, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
 
@@ -188,7 +311,7 @@ fun JapIdScreen(onBack: () -> Unit = {}) {
                         ),
                         border = androidx.compose.foundation.BorderStroke(
                             1.dp, 
-                            if (selectedVerification == level) Indigo500 else Slate800
+                            if (selectedVerification == level) Gold500 else Slate800
                         ),
                         onClick = { selectedVerification = level }
                     ) {
@@ -202,7 +325,7 @@ fun JapIdScreen(onBack: () -> Unit = {}) {
                                 "Business" -> Icons.Default.Business
                                 else -> Icons.Default.CheckCircle
                             }
-                            Icon(icon, contentDescription = null, tint = if (selectedVerification == level) Indigo400 else Slate500)
+                            Icon(icon, contentDescription = null, tint = if (selectedVerification == level) Gold400 else Slate500)
                             Spacer(modifier = Modifier.width(16.dp))
                             Text(level, color = Slate100, fontWeight = FontWeight.Medium)
                             Spacer(modifier = Modifier.weight(1f))

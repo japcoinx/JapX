@@ -16,10 +16,10 @@ enum class ThemeMode {
 }
 
 val SleekDarkColorScheme = darkColorScheme(
-    primary = Indigo500,
+    primary = Gold500,
     onPrimary = Color.White,
     primaryContainer = Slate800,
-    onPrimaryContainer = Indigo400,
+    onPrimaryContainer = Gold400,
     secondary = Emerald500,
     onSecondary = Color.White,
     secondaryContainer = Slate800,
@@ -35,9 +35,9 @@ val SleekDarkColorScheme = darkColorScheme(
 )
 
 val SleekLightColorScheme = lightColorScheme(
-    primary = Indigo600,
+    primary = Gold600,
     onPrimary = Color.White,
-    primaryContainer = Indigo500,
+    primaryContainer = Gold500,
     onPrimaryContainer = Color.White,
     secondary = Emerald600,
     onSecondary = Color.White,

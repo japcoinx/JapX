@@ -52,7 +52,7 @@ fun ChatListScreen() {
                     onClick = { 
                         notificationService.notifyEncryptedMessage("Alice") 
                     },
-                    containerColor = com.example.ui.theme.Indigo600,
+                    containerColor = com.example.ui.theme.Gold600,
                     contentColor = com.example.ui.theme.Slate50
                 ) {
                     Icon(Icons.Default.Add, contentDescription = "New Chat")
@@ -91,7 +91,7 @@ fun ChatItem(name: String, message: String, onClick: () -> Unit) {
         ) {
             Text(
                 text = name.first().toString(),
-                color = com.example.ui.theme.Indigo400,
+                color = com.example.ui.theme.Gold400,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )

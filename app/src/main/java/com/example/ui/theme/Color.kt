@@ -14,9 +14,9 @@ val Slate200 = Color(0xFFE2E8F0)
 val Slate100 = Color(0xFFF1F5F9)
 val Slate50 = Color(0xFFF8FAFC)
 
-val Indigo600 = Color(0xFF4F46E5)
-val Indigo500 = Color(0xFF6366F1)
-val Indigo400 = Color(0xFF818CF8)
+val Gold600 = Color(0xFFD97706)
+val Gold500 = Color(0xFFF59E0B)
+val Gold400 = Color(0xFFFBBF24)
 
 val Emerald500 = Color(0xFF10B981)
 val Emerald400 = Color(0xFF34D399)
