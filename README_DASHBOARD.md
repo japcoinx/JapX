@@ -1,0 +1,1 @@
+Implemented an engagement chart component in the Creator Studio dashboard. Added the Vico charting library to visualize views, likes, and shares over time, providing creators with a professional analytics view to track their content's performance.

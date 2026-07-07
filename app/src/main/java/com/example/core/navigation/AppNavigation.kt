@@ -11,6 +11,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.features.chat.ui.ChatListScreen
+import com.example.features.notifications.ui.NotificationsScreen
 import com.example.features.feed.ui.FeedScreen
 import com.example.features.wallet.ui.WalletScreen
 
@@ -22,6 +23,7 @@ object Destinations {
     const val JAP_ID = "jap_id"
     const val LIVESTREAM = "livestream"
     const val CHAT = "chat/{creatorName}"
+    const val USER_PROFILE = "user_profile/{userId}"
 }
 
 @Composable
@@ -40,8 +42,9 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                     )
                     1 -> com.example.features.explore.ui.ExploreScreen()
                     2 -> com.example.features.creator.ui.CreatorScreen(onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) })
-                    3 -> ChatListScreen()
-                    4 -> com.example.features.profile.ui.ProfileScreen(
+                    3 -> NotificationsScreen()
+                    4 -> ChatListScreen()
+                    5 -> com.example.features.profile.ui.ProfileScreen(
                         onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
                         onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
                         onNavigateToDao = { navController.navigate(Destinations.DAO) },
@@ -67,10 +70,19 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
         composable(Destinations.LIVESTREAM) {
             com.example.features.livestream.ui.LivestreamScreen(onBack = { navController.popBackStack() })
         }
+        composable(Destinations.USER_PROFILE) { backStackEntry ->
+            val userId = backStackEntry.arguments?.getString("userId") ?: ""
+            com.example.features.profile.ui.UserProfileScreen(userId = userId, onBack = { navController.popBackStack() }, onMessageClick = { navController.navigate("chat/${android.net.Uri.encode(it)}") })
+        }
         composable(Destinations.CHAT) { backStackEntry ->
             val creatorName = backStackEntry.arguments?.getString("creatorName") ?: "Unknown"
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val database = androidx.compose.runtime.remember { com.example.core.data.AppDatabase.getDatabase(context) }
+            val repository = androidx.compose.runtime.remember { com.example.core.data.ChatRepository(database.chatDao()) }
+            val viewModel: com.example.features.chat.ui.ChatViewModel = androidx.lifecycle.viewmodel.compose.viewModel(factory = com.example.features.chat.ui.ChatViewModelFactory(repository))
             com.example.features.chat.ui.ChatScreen(
                 contactName = creatorName,
+                viewModel = viewModel,
                 onBack = { navController.popBackStack() }
             )
         }

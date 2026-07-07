@@ -93,6 +93,8 @@ fun CreatorScreen(
 
 @Composable
 fun DashboardTab() {
+    var showBoostDialog by remember { mutableStateOf(false) }
+    var selectedPostToBoost by remember { mutableStateOf("") }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -125,6 +127,10 @@ fun DashboardTab() {
         }
         
         item {
+            EngagementChart()
+        }
+        
+        item {
             Text("Recent Posts", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         }
         
@@ -146,10 +152,24 @@ fun DashboardTab() {
                         Text("1.2K", color = Slate50, fontWeight = FontWeight.Bold)
                         Text("Views", color = Slate400, fontSize = 12.sp)
                     }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    IconButton(onClick = { 
+                        selectedPostToBoost = "Post \"Exclusive NFT Drop\""
+                        showBoostDialog = true 
+                    }) {
+                        Icon(Icons.Default.RocketLaunch, contentDescription = "Boost Post", tint = Gold400)
+                    }
                 }
             }
         }
         item { Spacer(modifier = Modifier.height(100.dp)) }
+    }
+
+    if (showBoostDialog) {
+        BoostPostDialog(
+            postTitle = selectedPostToBoost,
+            onDismiss = { showBoostDialog = false }
+        )
     }
 }
 
@@ -286,4 +306,115 @@ fun ModerationTab() {
         Spacer(modifier = Modifier.height(8.dp))
         Text("Keep your community safe.", color = Slate400)
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BoostPostDialog(
+    postTitle: String,
+    onDismiss: () -> Unit
+) {
+    var boostAmount by remember { mutableStateOf("100") }
+    var selectedAudience by remember { mutableStateOf("Global") }
+    val audiences = listOf("Global", "Local", "Crypto Enthusiasts", "NFT Collectors")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Slate900,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Gold400)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Boost Post", color = Slate50, fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(postTitle, color = Slate400, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Text("Target Audience", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                var expanded by remember { mutableStateOf(false) }
+                ExposedDropdownMenuBox(
+                    expanded = expanded,
+                    onExpandedChange = { expanded = !expanded }
+                ) {
+                    OutlinedTextField(
+                        value = selectedAudience,
+                        onValueChange = {},
+                        readOnly = true,
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = Slate950,
+                            unfocusedContainerColor = Slate950,
+                            focusedTextColor = Slate50,
+                            unfocusedTextColor = Slate50
+                        )
+                    )
+                    ExposedDropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier.background(Slate900)
+                    ) {
+                        audiences.forEach { audience ->
+                            DropdownMenuItem(
+                                text = { Text(audience, color = Slate50) },
+                                onClick = {
+                                    selectedAudience = audience
+                                    expanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Text("Budget (JAP)", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = boostAmount,
+                    onValueChange = { boostAmount = it },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Slate950,
+                        unfocusedContainerColor = Slate950,
+                        focusedTextColor = Slate50,
+                        unfocusedTextColor = Slate50
+                    )
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Slate950),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Estimated Reach:", color = Slate400, fontSize = 14.sp)
+                            Text("~${(boostAmount.toIntOrNull() ?: 0) * 15} views", color = Emerald400, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = Gold600)
+            ) {
+                Text("Confirm Boost", color = Slate950, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Slate400)
+            }
+        }
+    )
 }

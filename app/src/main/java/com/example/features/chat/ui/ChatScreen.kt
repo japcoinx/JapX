@@ -1,5 +1,6 @@
 package com.example.features.chat.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.*
+import com.example.core.data.MessageEntity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 data class Message(
     val id: String,
@@ -41,23 +46,25 @@ enum class MessageStatus {
 @Composable
 fun ChatScreen(
     contactName: String = "Alice (Encrypted)",
+    viewModel: ChatViewModel,
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val blockedUsers by com.example.core.data.BlockManager.blockedUsers.collectAsState()
+    val isBlocked = blockedUsers.contains(contactName)
     val prefs = remember { context.getSharedPreferences("drafts", Context.MODE_PRIVATE) }
-    var messageText by remember { mutableStateOf(prefs.getString("chat_draft_$contactName", "") ?: "") }
     
-    LaunchedEffect(messageText) {
-        prefs.edit().putString("chat_draft_$contactName", messageText).apply()
+    val messageEntities by remember(contactName) { viewModel.getMessages(contactName) }.collectAsState()
+    val dateFormat = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+    
+    var messageText by remember { 
+        mutableStateOf(prefs.getString("draft_$contactName", "") ?: "")
     }
-    
-    val messages = remember {
-        mutableStateListOf(
-            Message("1", "Hey, is the new build ready?", false, "10:00 AM", status = MessageStatus.READ),
-            Message("2", "Almost! Just fixing the preview connection.", true, "10:02 AM", status = MessageStatus.READ),
-            Message("3", "Let me know when it's deployed.", false, "10:05 AM", status = MessageStatus.READ),
-            Message("4", "Will do. Deploying to the video-service now.", true, "10:06 AM", status = MessageStatus.DELIVERED)
-        )
+
+    DisposableEffect(Unit) {
+        onDispose {
+            prefs.edit().putString("draft_$contactName", messageText).apply()
+        }
     }
 
     Scaffold(
@@ -73,7 +80,7 @@ fun ChatScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                contactName.first().uppercase(),
+                                contactName.firstOrNull()?.uppercase() ?: "?",
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
@@ -101,51 +108,51 @@ fun ChatScreen(
         },
         containerColor = Slate950,
         bottomBar = {
-            Surface(
-                color = Slate900,
-                tonalElevation = 2.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp)
-                        .navigationBarsPadding(),
-                    verticalAlignment = Alignment.CenterVertically
+            if (isBlocked) {
+                Surface(color = Slate900, tonalElevation = 2.dp) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), contentAlignment = Alignment.Center) {
+                        Text("You have blocked this user.", color = com.example.ui.theme.Slate400)
+                    }
+                }
+            } else {
+                Surface(
+                    color = Slate900,
+                    tonalElevation = 2.dp
                 ) {
-                    OutlinedTextField(
-                        value = messageText,
-                        onValueChange = { messageText = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Encrypted message...", color = Slate400) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Gold400,
-                            unfocusedBorderColor = Slate700,
-                            focusedTextColor = Slate50,
-                            unfocusedTextColor = Slate50
-                        ),
-                        shape = RoundedCornerShape(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            if (messageText.isNotBlank()) {
-                                messages.add(
-                                    Message(
-                                        id = System.currentTimeMillis().toString(),
-                                        text = messageText,
-                                        isFromMe = true,
-                                        timestamp = "Now",
-                                        status = MessageStatus.SENT
-                                    )
-                                )
-                                messageText = ""
-                            }
-                        },
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .background(Gold600, CircleShape)
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                            .navigationBarsPadding(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Slate50)
+                        OutlinedTextField(
+                            value = messageText,
+                            onValueChange = { messageText = it },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text("Encrypted DM...", color = Slate400) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = Gold400,
+                                unfocusedBorderColor = Slate700,
+                                focusedTextColor = Slate50,
+                                unfocusedTextColor = Slate50
+                            ),
+                            shape = RoundedCornerShape(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                if (messageText.isNotBlank()) {
+                                    viewModel.sendMessage(contactName, messageText, true)
+                                    messageText = ""
+                                }
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(Gold600, CircleShape)
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Slate50)
+                        }
                     }
                 }
             }
@@ -158,8 +165,19 @@ fun ChatScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(messages) { msg ->
-                MessageBubble(message = msg)
+            items(messageEntities) { entity ->
+                val status = when (entity.status) {
+                    "DELIVERED" -> MessageStatus.DELIVERED
+                    "READ" -> MessageStatus.READ
+                    else -> MessageStatus.SENT
+                }
+                MessageBubble(message = Message(
+                    id = entity.id.toString(),
+                    text = entity.text,
+                    isFromMe = entity.isFromMe,
+                    timestamp = dateFormat.format(Date(entity.timestamp)),
+                    status = status
+                ))
             }
         }
     }

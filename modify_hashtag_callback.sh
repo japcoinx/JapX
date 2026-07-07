@@ -1,0 +1,1 @@
+sed -i 's/onNavigateToUserProfile = onNavigateToUserProfile/onNavigateToUserProfile = onNavigateToUserProfile,\n                    onHashtagClick = { searchQuery = it }/g' app/src/main/java/com/example/features/feed/ui/FeedScreen.kt

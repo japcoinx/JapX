@@ -1,6 +1,8 @@
 package com.example.services.video
 
 import kotlinx.coroutines.delay
+import com.example.core.data.RecommendationEngine
+import com.example.core.data.InteractionManager
 
 data class VideoModel(
     val id: String,
@@ -14,9 +16,9 @@ data class VideoModel(
 )
 
 class VideoService {
-    suspend fun fetchFeedVideos(): List<VideoModel> {
+    suspend fun fetchFeedVideos(page: Int = 1, pageSize: Int = 5): List<VideoModel> {
         delay(1000) // Simulate network delay
-        return listOf(
+        val baseVideos = listOf(
             VideoModel(
                 id = "v1",
                 url = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
@@ -68,5 +70,9 @@ class VideoService {
                 audioTrack = "Cinematic Track - Official"
             )
         )
+        // Generate pseudo-infinite pages
+        val mapped = baseVideos.map { it.copy(id = "${it.id}_page_$page") }
+        val prefs = InteractionManager.getUserPreferences()
+        return RecommendationEngine.rankVideos(mapped, prefs)
     }
 }

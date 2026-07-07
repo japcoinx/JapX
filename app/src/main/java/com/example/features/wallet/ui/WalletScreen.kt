@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.IconButton
 import com.example.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -28,6 +31,9 @@ fun WalletScreen() {
     var showDisburseSheet by remember { mutableStateOf(false) }
     var selectedBalance by remember { mutableStateOf("Total (USD)") }
     val balances = listOf("Total (USD)", "JAP", "USDT", "USDC")
+
+    var showDepositSheet by remember { mutableStateOf(false) }
+    var showSwapSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -160,14 +166,14 @@ fun WalletScreen() {
                     WalletActionButton(
                         icon = Icons.Default.CallReceived,
                         label = "Deposit",
-                        onClick = { },
+                        onClick = { showDepositSheet = true },
                         containerColor = Slate800,
                         contentColor = Slate50
                     )
                     WalletActionButton(
                         icon = Icons.Default.SwapHoriz,
                         label = "Swap",
-                        onClick = { },
+                        onClick = { showSwapSheet = true },
                         containerColor = Slate800,
                         contentColor = Slate50
                     )
@@ -224,6 +230,14 @@ fun WalletScreen() {
     if (showDisburseSheet) {
         DisbursementBottomSheet(onDismiss = { showDisburseSheet = false })
     }
+    
+    if (showDepositSheet) {
+        DepositBottomSheet(onDismiss = { showDepositSheet = false })
+    }
+    
+    if (showSwapSheet) {
+        SwapBottomSheet(onDismiss = { showSwapSheet = false })
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -233,6 +247,7 @@ fun DisbursementBottomSheet(onDismiss: () -> Unit) {
     var selectedAsset by remember { mutableStateOf("USDT") }
     var selectedNetwork by remember { mutableStateOf("Solana") }
     var address by remember { mutableStateOf("") }
+    var showQRScanner by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
     var success by remember { mutableStateOf(false) }
@@ -317,7 +332,16 @@ fun DisbursementBottomSheet(onDismiss: () -> Unit) {
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = Gold400) }
+                    trailingIcon = {
+                        Row {
+                            IconButton(onClick = { showQRScanner = true }) {
+                                Icon(Icons.Default.QrCodeScanner, contentDescription = "Scan QR", tint = Gold400)
+                            }
+                            IconButton(onClick = { /* Paste action */ }) {
+                                Icon(Icons.Default.ContentPaste, contentDescription = "Paste", tint = Gold400)
+                            }
+                        }
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -363,6 +387,15 @@ fun DisbursementBottomSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (showQRScanner) {
+        QRScannerDialog(
+            onScanResult = { scannedAddress ->
+                address = scannedAddress
+            },
+            onDismiss = { showQRScanner = false }
+        )
     }
 
     if (showConfirmModal) {

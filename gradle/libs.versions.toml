@@ -42,6 +42,8 @@ googleServices = "4.5.0"
 media3 = "1.5.1"
 vico = "1.15.0"
 
+mlkit-barcode = { group = "com.google.mlkit", name = "barcode-scanning", version = "17.2.0" }
+guava = { group = "com.google.guava", name = "guava", version = "32.1.3-android" }
 [libraries]
 solana-sdk = { module = "foundation.metaplex:solana", version = "0.3.0-beta1" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

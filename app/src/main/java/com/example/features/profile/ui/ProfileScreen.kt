@@ -108,6 +108,7 @@ fun ProfileScreen(
     val tabs = listOf("Videos", "Digital Assets")
 
     val themeMode = com.example.ui.theme.LocalThemeMode.current
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         topBar = {
@@ -130,7 +131,7 @@ fun ProfileScreen(
                 ),
                 actions = {
                     IconButton(onClick = {
-                        themeMode.value = if (themeMode.value == ThemeMode.LIGHT) ThemeMode.DARK else ThemeMode.LIGHT
+                        com.example.core.data.ThemeManager.toggleThemeMode(context)
                     }) {
                         Icon(Icons.Default.Settings, contentDescription = "Toggle Theme", tint = Slate100)
                     }

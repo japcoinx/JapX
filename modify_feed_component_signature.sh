@@ -1,0 +1,1 @@
+sed -i 's/onNavigateToUserProfile: (String) -> Unit = {}/onNavigateToUserProfile: (String) -> Unit = {},\n    onHashtagClick: (String) -> Unit = {}/g' app/src/main/java/com/example/features/feed/ui/FeedScreen.kt

@@ -1,5 +1,6 @@
 package com.example.features.chat.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,28 +20,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.data.AppDatabase
+import com.example.core.data.ChatRepository
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatListScreen() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    
+    // Setup ViewModel
+    val database = androidx.compose.runtime.remember { AppDatabase.getDatabase(context) }
+    val repository = androidx.compose.runtime.remember { ChatRepository(database.chatDao()) }
+    val viewModel: ChatViewModel = viewModel(factory = ChatViewModelFactory(repository))
+    
     val notificationService = androidx.compose.runtime.remember { com.example.services.notifications.NotificationService(context) }
     var selectedChat by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var showNewChatDialog by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     
-    val sampleChats = listOf(
-        "Alice (Encrypted)" to "Are we still on for the meeting?",
-        "Community Channel" to "New updates are out!",
-        "Bob (Encrypted)" to "Sent you some Japcoins.",
-        "Charlie" to "Thanks!"
-    )
-
+    val blockedUsers by com.example.core.data.BlockManager.blockedUsers.collectAsState()
+    
+    val sessions by viewModel.sessions.collectAsState()
+    
     if (selectedChat != null) {
-        ChatScreen(contactName = selectedChat!!, onBack = { selectedChat = null })
+        ChatScreen(contactName = selectedChat!!, viewModel = viewModel, onBack = { selectedChat = null })
     } else {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text("Encrypted Messages", fontWeight = FontWeight.Bold) },
+                    title = { Text("Encrypted DM", fontWeight = FontWeight.Bold) },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = com.example.ui.theme.Slate950,
                         titleContentColor = com.example.ui.theme.Slate50
@@ -49,9 +57,7 @@ fun ChatListScreen() {
             },
             floatingActionButton = {
                 FloatingActionButton(
-                    onClick = { 
-                        notificationService.notifyEncryptedMessage("Alice") 
-                    },
+                    onClick = { showNewChatDialog = true },
                     containerColor = com.example.ui.theme.Gold600,
                     contentColor = com.example.ui.theme.Slate50
                 ) {
@@ -65,10 +71,51 @@ fun ChatListScreen() {
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                items(sampleChats) { chat ->
-                    ChatItem(name = chat.first, message = chat.second, onClick = { selectedChat = chat.first })
+                if (sessions.isEmpty()) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                            Text("No encrypted DMs yet. Start a new one!", color = com.example.ui.theme.Slate400)
+                        }
+                    }
+                }
+                items(sessions.filter { !blockedUsers.contains(it.contactName) }) { session ->
+                    ChatItem(name = session.contactName, message = session.lastMessage, onClick = { selectedChat = session.contactName })
                 }
             }
+        }
+        
+        if (showNewChatDialog) {
+            var newContactName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showNewChatDialog = false },
+                title = { Text("New Encrypted DM") },
+                text = {
+                    OutlinedTextField(
+                        value = newContactName,
+                        onValueChange = { newContactName = it },
+                        label = { Text("Contact Name") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (newContactName.isNotBlank()) {
+                                viewModel.sendMessage(newContactName, "Hello!", true)
+                                selectedChat = newContactName
+                                showNewChatDialog = false
+                            }
+                        }
+                    ) {
+                        Text("Start")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showNewChatDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }
@@ -90,7 +137,7 @@ fun ChatItem(name: String, message: String, onClick: () -> Unit) {
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = name.first().toString(),
+                text = name.firstOrNull()?.toString() ?: "?",
                 color = com.example.ui.theme.Gold400,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
@@ -107,15 +154,13 @@ fun ChatItem(name: String, message: String, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (name.contains("Encrypted")) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        Icons.Default.Lock,
-                        contentDescription = "Encrypted",
-                        modifier = Modifier.size(12.dp),
-                        tint = com.example.ui.theme.Emerald400
-                    )
-                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = "Encrypted",
+                    modifier = Modifier.size(12.dp),
+                    tint = com.example.ui.theme.Emerald400
+                )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(

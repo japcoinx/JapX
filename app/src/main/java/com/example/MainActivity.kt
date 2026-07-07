@@ -13,6 +13,11 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Badge
+import androidx.compose.runtime.collectAsState
+import com.example.core.data.NotificationManager
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -54,9 +59,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        com.example.core.data.ThemeManager.init(this)
         setContent {
-            val themeMode = remember { mutableStateOf(ThemeMode.SYSTEM) }
-            CompositionLocalProvider(LocalThemeMode provides themeMode) {
+            val currentThemeMode by com.example.core.data.ThemeManager.themeMode.collectAsState()
+            val themeModeState = remember { mutableStateOf(currentThemeMode) }
+            androidx.compose.runtime.LaunchedEffect(currentThemeMode) {
+                themeModeState.value = currentThemeMode
+            }
+            CompositionLocalProvider(LocalThemeMode provides themeModeState) {
                 MyApplicationTheme {
                     MainScreen()
                 }
@@ -69,19 +79,21 @@ sealed class BottomNavItem(val page: Int, val icon: ImageVector, val label: Stri
     object Feed : BottomNavItem(0, Icons.Default.Home, "Home")
     object Explore : BottomNavItem(1, Icons.Default.Search, "Explore")
     object Creator : BottomNavItem(2, Icons.Default.AddCircle, "Create")
-    object Chat : BottomNavItem(3, Icons.Default.MailOutline, "Messages")
-    object Profile : BottomNavItem(4, Icons.Default.AccountCircle, "Profile")
+    object Notifications : BottomNavItem(3, Icons.Default.Notifications, "Alerts")
+    object Chat : BottomNavItem(4, Icons.Default.MailOutline, "DM")
+    object Profile : BottomNavItem(5, Icons.Default.AccountCircle, "Profile")
 }
 
 @Composable
 fun MainScreen() {
     val navController = rememberNavController()
-    val pagerState = rememberPagerState(pageCount = { 5 })
+    val pagerState = rememberPagerState(pageCount = { 6 })
     val coroutineScope = rememberCoroutineScope()
     val items = listOf(
         BottomNavItem.Feed,
         BottomNavItem.Explore,
         BottomNavItem.Creator,
+        BottomNavItem.Notifications,
         BottomNavItem.Chat,
         BottomNavItem.Profile
     )
@@ -109,7 +121,27 @@ fun MainScreen() {
                     val currentPage = pagerState.currentPage
                     items.forEach { item ->
                         NavigationBarItem(
-                            icon = { Icon(item.icon, contentDescription = item.label) },
+                            icon = {
+                                if (item == BottomNavItem.Notifications) {
+                                    val notifications by NotificationManager.notifications.collectAsState()
+                                    val unreadCount = notifications.count { !it.isRead }
+                                    if (unreadCount > 0) {
+                                        BadgedBox(
+                                            badge = {
+                                                Badge(containerColor = com.example.ui.theme.Gold500) {
+                                                    Text("$unreadCount", color = com.example.ui.theme.Slate950)
+                                                }
+                                            }
+                                        ) {
+                                            Icon(item.icon, contentDescription = item.label)
+                                        }
+                                    } else {
+                                        Icon(item.icon, contentDescription = item.label)
+                                    }
+                                } else {
+                                    Icon(item.icon, contentDescription = item.label)
+                                }
+                            },
                             label = { Text(item.label) },
                             selected = currentPage == item.page,
                             colors = NavigationBarItemDefaults.colors(

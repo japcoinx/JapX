@@ -1,0 +1,1 @@
+sed -i 's/modifier = Modifier.fillMaxWidth().background(Slate900.copy(alpha = 0.9f)).padding(horizontal = 16.dp, vertical = 12.dp),/modifier = Modifier.fillMaxWidth().background(Slate900.copy(alpha = 0.9f)).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),/g' app/src/main/java/com/example/features/feed/ui/FeedScreen.kt

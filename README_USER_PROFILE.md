@@ -1,0 +1,1 @@
+Implemented UserProfileComponent and UserProfileScreen. It fetches Jap ID information, displays user bio, follower counts, and a gallery of the user's posted videos using LazyVerticalGrid. Connected the TikTok-style vertical feed to navigate to this profile when tapping on a video creator's name.

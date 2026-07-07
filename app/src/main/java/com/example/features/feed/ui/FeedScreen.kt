@@ -33,6 +33,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.filled.TrendingUp
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -66,10 +69,26 @@ import com.example.services.video.VideoModel
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true)
 @Composable
 fun FeedScreen(
-    onMessageCreator: (String) -> Unit = {}
+    onMessageCreator: (String) -> Unit = {},
+    onNavigateToUserProfile: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {}
 ) {
     var videos by remember { mutableStateOf<List<VideoModel>>(emptyList()) }
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { if (videos.isEmpty()) 0 else Int.MAX_VALUE })
+    var currentPage by remember { mutableStateOf(1) }
+    var isFetchingNextPage by remember { mutableStateOf(false) }
+    val topHashtags = remember(videos) {
+        videos.flatMap { video ->
+            Regex("#\\w+").findAll(video.description).map { it.value }.toList()
+        }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(5).map { it.key }
+    }
+    var searchQuery by remember { mutableStateOf<String?>(null) }
+    val filteredVideos = remember(videos, searchQuery) {
+        if (searchQuery.isNullOrEmpty()) videos else videos.filter { it.description.contains(searchQuery!!, ignoreCase = true) }
+    }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { filteredVideos.size })
+    LaunchedEffect(searchQuery) {
+        pagerState.scrollToPage(0)
+    }
     var isRefreshing by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(true) }
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -88,6 +107,27 @@ fun FeedScreen(
     var showAddStoryDialog by remember { mutableStateOf(false) }
     var selectedStoryForViewing by remember { mutableStateOf<StoryModel?>(null) }
 
+
+    LaunchedEffect(pagerState.currentPage) {
+        if (filteredVideos.isNotEmpty() && pagerState.currentPage < filteredVideos.size) {
+            val currentVideo = filteredVideos[pagerState.currentPage]
+            com.example.core.data.InteractionManager.logInteraction(
+                videoId = currentVideo.id,
+                type = com.example.core.data.InteractionType.VIEW,
+                authorName = currentVideo.authorName,
+                description = currentVideo.description
+            )
+        }
+        if (filteredVideos.isNotEmpty() && pagerState.currentPage >= filteredVideos.size - 2 && !isFetchingNextPage) {
+            isFetchingNextPage = true
+            coroutineScope.launch {
+                currentPage++
+                val newVideos = videoService.fetchFeedVideos(page = currentPage)
+                videos = videos + newVideos
+                isFetchingNextPage = false
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         videos = videoService.fetchFeedVideos()
@@ -113,21 +153,42 @@ fun FeedScreen(
         ) {
             if (isLoading) {
                 FeedSkeleton()
-            } else if (videos.isNotEmpty()) {
-                VerticalVideoFeedComponent(
-                    videos = videos,
+            } else if (filteredVideos.isNotEmpty()) {
+                TikTokVerticalFeedComponent(
+                    videos = filteredVideos,
                     pagerState = pagerState,
                     notificationService = notificationService,
                     onTipVideo = { selectedVideoForTip = it },
-                    onMessageCreator = onMessageCreator
+                    onMessageCreator = onMessageCreator,
+                    onNavigateToUserProfile = onNavigateToUserProfile,
+                    onHashtagClick = { searchQuery = it }
                 )
             }
         }
+
+        TrendingHashtagsSidebar(
+            trendingHashtags = topHashtags,
+            onHashtagClick = { searchQuery = it },
+            modifier = Modifier.align(Alignment.CenterStart).padding(bottom = 100.dp)
+        )
 
         // Overlaid UI Elements
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
+            // Search Filter Overlay
+            if (searchQuery != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().background(Slate900.copy(alpha = 0.9f)).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Showing results for ${searchQuery}", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    IconButton(onClick = { searchQuery = null }, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = Slate400)
+                    }
+                }
+            }
             // Top Status Bar
             Row(
                 modifier = Modifier
@@ -384,6 +445,7 @@ fun TipBottomSheet(
     var isSending by remember { mutableStateOf(false) }
     var isSuccess by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -422,7 +484,6 @@ fun TipBottomSheet(
                     color = Slate50,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 8.dp)
                 )
                 Text(
                     text = "Current Balance: $balance JAP",
@@ -762,19 +823,22 @@ fun StoryViewerDialog(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun VerticalVideoFeedComponent(
+fun TikTokVerticalFeedComponent(
     videos: List<VideoModel>,
     pagerState: androidx.compose.foundation.pager.PagerState,
     notificationService: com.example.services.notifications.NotificationService?,
     onTipVideo: (VideoModel) -> Unit,
-    onMessageCreator: (String) -> Unit = {}
+    onMessageCreator: (String) -> Unit = {},
+    onNavigateToUserProfile: (String) -> Unit = {},
+    onHashtagClick: (String) -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.foundation.pager.VerticalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize()
     ) { page ->
-        val video = videos[page % videos.size]
+        val video = videos[page]
         val videoUrl = video.url
         val isPlaying = pagerState.currentPage == page
 
@@ -805,10 +869,16 @@ fun VerticalVideoFeedComponent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = alphaFade }
+                .graphicsLayer { 
+                    alpha = alphaFade
+                    val scaleFade = 1f - (kotlin.math.abs(pageOffset) * 0.15f).coerceIn(0f, 1f)
+                    scaleX = scaleFade
+                    scaleY = scaleFade
+                }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onDoubleTap = { offset ->
+                            com.example.core.data.InteractionManager.logInteraction(video.id, com.example.core.data.InteractionType.LIKE, video.authorName, video.description)
                             isLiked = true
                             likePosition = offset
                             notificationService?.notifyVideoLike(video.authorName)
@@ -879,6 +949,9 @@ fun VerticalVideoFeedComponent(
                         onClick = {
                             isLiked = !isLiked
                             if (isLiked) {
+                                com.example.core.data.InteractionManager.logInteraction(video.id, com.example.core.data.InteractionType.LIKE, video.authorName, video.description)
+                            }
+                            if (isLiked) {
                                 notificationService?.notifyVideoLike(video.authorName)
                             }
                         },
@@ -893,7 +966,9 @@ fun VerticalVideoFeedComponent(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { },
+                        onClick = { 
+                            com.example.core.data.InteractionManager.logInteraction(video.id, com.example.core.data.InteractionType.COMMENT, video.authorName, video.description)
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .background(Color.White.copy(alpha = 0.1f), CircleShape)
@@ -905,7 +980,9 @@ fun VerticalVideoFeedComponent(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { },
+                        onClick = { 
+                            com.example.core.data.InteractionManager.logInteraction(video.id, com.example.core.data.InteractionType.SHARE, video.authorName, video.description)
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .background(Color.White.copy(alpha = 0.1f), CircleShape)
@@ -917,7 +994,9 @@ fun VerticalVideoFeedComponent(
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { },
+                        onClick = { 
+                            com.example.core.data.InteractionManager.logInteraction(video.id, com.example.core.data.InteractionType.SHARE, video.authorName, video.description)
+                        },
                         modifier = Modifier
                             .size(48.dp)
                             .background(Color(0xFF10B981).copy(alpha = 0.2f), CircleShape)
@@ -948,7 +1027,7 @@ fun VerticalVideoFeedComponent(
                     .align(Alignment.BottomStart)
                     .padding(start = 24.dp, bottom = 24.dp, end = 80.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 12.dp).clickable { onNavigateToUserProfile(video.authorName) }) {
                     Box(
                         modifier = Modifier
                             .size(32.dp)
@@ -991,13 +1070,14 @@ fun VerticalVideoFeedComponent(
                         )
                     }
                 }
-                Text(
+                com.example.ui.components.HashtagText(
                     text = video.description,
-                    color = Slate200,
+                    textColor = Slate200,
+                    hashtagColor = Gold400,
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    onHashtagClick = onHashtagClick,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 
@@ -1022,6 +1102,13 @@ fun VerticalVideoFeedComponent(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Download", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { 
+                        android.widget.Toast.makeText(context, "Content reported", android.widget.Toast.LENGTH_SHORT).show()
+                    }) {
+                        Text("🚩", fontSize = 16.sp)
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Report", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Row(
@@ -1033,6 +1120,55 @@ fun VerticalVideoFeedComponent(
                     Text("🎵", fontSize = 10.sp)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(video.audioTrack, color = Slate400, fontSize = 10.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TrendingHashtagsSidebar(
+    trendingHashtags: List<String>,
+    onHashtagClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    
+    Column(
+        modifier = modifier
+            .width(if (expanded) 150.dp else 48.dp)
+            .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+            .background(Slate900.copy(alpha = 0.7f))
+            .padding(vertical = 16.dp)
+            .animateContentSize()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.TrendingUp, contentDescription = "Trending", tint = Gold400, modifier = Modifier.size(24.dp))
+            if (expanded) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Trending Now", color = Slate50, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        
+        if (expanded && trendingHashtags.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            trendingHashtags.forEachIndexed { index, hashtag ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onHashtagClick(hashtag) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${index + 1}.", color = Slate400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(hashtag, color = Slate200, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

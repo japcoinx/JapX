@@ -157,65 +157,12 @@ fun LivestreamScreen(
                 }
                 
                 // Bottom Overlay
-                Column(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(
-                        brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Slate950)
-                        )
-                    ).padding(16.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            // Livestream Rewards Tracker
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = Slate900.copy(alpha = 0.85f)),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
-                                shape = RoundedCornerShape(16.dp)
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Stars, contentDescription = "Rewards", tint = Gold400, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Rewards Tracker (Solana)", color = Slate300, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.GeneratingTokens, contentDescription = null, tint = Gold500, modifier = Modifier.size(24.dp))
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("${String.format("%.1f", earnedJap)} JAP", color = Gold400, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            // Chat
-                            Text("CryptoWhale: Awesome stream!", color = Slate50, fontSize = 14.sp)
-                            Text("JapFan99: LFG \uD83D\uDE80", color = Slate50, fontSize = 14.sp)
-                            Text("SatoshiNak: Sent 5 JAP via Solana!", color = Gold400, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                        
-                        Spacer(modifier = Modifier.width(16.dp))
-                        
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            IconButton(
-                                onClick = { showTipDrawer = true },
-                                modifier = Modifier.size(56.dp).background(Gold600, CircleShape)
-                            ) {
-                                Icon(Icons.Default.VolunteerActivism, contentDescription = "Tip", tint = Slate50)
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            IconButton(
-                                onClick = { isLive = false },
-                                modifier = Modifier.size(56.dp).background(Rose600, CircleShape)
-                            ) {
-                                Icon(Icons.Default.Close, contentDescription = "End Stream", tint = Slate50)
-                            }
-                        }
-                    }
-                }
+                LivestreamInteractionOverlay(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    onTipClick = { showTipDrawer = true },
+                    onCloseClick = { isLive = false },
+                    earnedJap = earnedJap
+                )
             }
         }
     }

@@ -24,7 +24,7 @@ class NotificationService(private val context: Context) {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val name = "JapX Alerts"
-            val descriptionText = "Notifications for followers, likes, and messages"
+            val descriptionText = "Notifications for followers, likes, and DMs"
             val importance = NotificationManager.IMPORTANCE_DEFAULT
             val channel = NotificationChannel(channelId, name, importance).apply {
                 description = descriptionText
@@ -74,7 +74,7 @@ class NotificationService(private val context: Context) {
     }
 
     fun notifyEncryptedMessage(username: String) {
-        showNotification("Encrypted Message 🔒", "You have a new encrypted message from @$username.")
+        showNotification("Encrypted DM 🔒", "You have a new encrypted DM from @$username.")
     }
 
     fun notifyStoryReaction(username: String, emoji: String) {
