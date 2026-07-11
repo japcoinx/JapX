@@ -110,7 +110,7 @@ fun ChatScreen(
         bottomBar = {
             if (isBlocked) {
                 Surface(color = Slate900, tonalElevation = 2.dp) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding(), contentAlignment = Alignment.Center) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
                         Text("You have blocked this user.", color = com.example.ui.theme.Slate400)
                     }
                 }
@@ -123,7 +123,7 @@ fun ChatScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp)
-                            .navigationBarsPadding(),
+                            .navigationBarsPadding().imePadding(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         OutlinedTextField(

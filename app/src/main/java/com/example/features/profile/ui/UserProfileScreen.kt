@@ -37,6 +37,7 @@ fun UserProfileScreen(userId: String, onBack: () -> Unit = {}, onMessageClick: (
         userId = userId,
         japIdProfile = japIdProfile,
         bio = "Digital creator & AI enthusiast \nBuilding the future of short-form video",
+        websiteUrl = "https://japcoinx.com",
         followers = "12.4K",
         following = "890",
         posts = videos.size.toString(),

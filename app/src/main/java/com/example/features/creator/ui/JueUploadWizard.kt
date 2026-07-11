@@ -87,22 +87,42 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                     
                     val coroutineScope = rememberCoroutineScope()
                     var isUploading by remember { mutableStateOf(false) }
+                    var musicCopyrightAccepted by remember { mutableStateOf(false) }
                     var uploadJobId by remember { mutableStateOf<String?>(null) }
                     val engine = remember { com.example.services.backend.SocialMediaEngine() }
                     val jobs by engine.uploadJobs.collectAsState()
                     val currentJob = jobs.find { it.jobId == uploadJobId }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(currentJob?.status) {
+        if (currentJob?.status == com.example.services.backend.UploadStatus.COMPLETED) {
+            android.widget.Toast.makeText(context, "Upload published successfully!", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
                     if (currentJob != null) {
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                            Text("Status: ${currentJob.status}", color = Slate50, fontSize = 16.sp)
+                            Text("Status: \${currentJob.status}", color = Slate50, fontSize = 16.sp)
                             LinearProgressIndicator(
                                 progress = { currentJob.progress / 100f },
                                 modifier = Modifier.fillMaxWidth().height(8.dp).padding(vertical = 8.dp),
                                 color = Gold500,
                                 trackColor = Slate800,
                             )
-                            Text("${currentJob.progress.toInt()}%", color = Slate300, fontSize = 14.sp)
+                            Text("\${currentJob.progress.toInt()}%", color = Slate300, fontSize = 14.sp)
                         }
+                    }
+                    
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { musicCopyrightAccepted = !musicCopyrightAccepted }
+                    ) {
+                        Checkbox(
+                            checked = musicCopyrightAccepted,
+                            onCheckedChange = { musicCopyrightAccepted = it },
+                            colors = CheckboxDefaults.colors(checkedColor = Gold500, uncheckedColor = Slate500)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("I accept the music \uD83C\uDFB6 copyrights \u00A9\uFE0F", color = Slate300, fontSize = 14.sp)
                     }
 
                     Button(
@@ -119,7 +139,7 @@ fun JueUploadWizard(modifier: Modifier = Modifier) {
                         },
                         modifier = Modifier.fillMaxWidth().height(56.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
-                        enabled = !isUploading || currentJob?.status == com.example.services.backend.UploadStatus.COMPLETED
+                        enabled = (!isUploading || currentJob?.status == com.example.services.backend.UploadStatus.COMPLETED) && musicCopyrightAccepted
                     ) {
                         Text(if (currentJob?.status == com.example.services.backend.UploadStatus.COMPLETED) "Uploaded Successfully!" else "Upload & Publish", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
@@ -175,7 +195,7 @@ fun VideoEditorComponent(
                 Text("Video Editor", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(16.dp))
                 
-                Text("Trim Video (${trimRange.start.toInt()}% - ${trimRange.endInclusive.toInt()}%)", color = Slate300, fontSize = 14.sp)
+                Text("Trim Video (\${trimRange.start.toInt()}% - \${trimRange.endInclusive.toInt()}%)", color = Slate300, fontSize = 14.sp)
                 RangeSlider(
                     value = trimRange,
                     onValueChange = onTrimRangeChange,
@@ -184,7 +204,7 @@ fun VideoEditorComponent(
                 
                 Spacer(modifier = Modifier.height(16.dp))
                 
-                Text("Audio Volume (${audioVolume.toInt()}%)", color = Slate300, fontSize = 14.sp)
+                Text("Audio Volume (\${audioVolume.toInt()}%)", color = Slate300, fontSize = 14.sp)
                 Slider(
                     value = audioVolume,
                     onValueChange = onAudioVolumeChange,

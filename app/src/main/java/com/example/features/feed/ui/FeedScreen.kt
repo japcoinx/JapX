@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -83,7 +85,7 @@ fun FeedScreen(
     }
     var searchQuery by remember { mutableStateOf<String?>(null) }
     val filteredVideos = remember(videos, searchQuery) {
-        if (searchQuery.isNullOrEmpty()) videos else videos.filter { it.description.contains(searchQuery!!, ignoreCase = true) }
+        if (searchQuery.isNullOrEmpty()) videos else videos.filter { it.description.contains(searchQuery!!, ignoreCase = true) || it.authorName.contains(searchQuery!!, ignoreCase = true) }
     }
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(pageCount = { filteredVideos.size })
     LaunchedEffect(searchQuery) {
@@ -176,18 +178,37 @@ fun FeedScreen(
         Column(
             modifier = Modifier.fillMaxSize()
         ) {
-            // Search Filter Overlay
-            if (searchQuery != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(Slate900.copy(alpha = 0.9f)).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Showing results for ${searchQuery}", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { searchQuery = null }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search", tint = Slate400)
-                    }
-                }
+            // Search Bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                OutlinedTextField(
+                    value = searchQuery ?: "",
+                    onValueChange = { searchQuery = if (it.isEmpty()) null else it },
+                    placeholder = { Text("Search by username or Jap ID", color = Slate400, fontSize = 14.sp) },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Slate900.copy(alpha = 0.6f),
+                        unfocusedContainerColor = Slate900.copy(alpha = 0.4f),
+                        focusedBorderColor = Gold500,
+                        unfocusedBorderColor = Slate700.copy(alpha = 0.5f),
+                        focusedTextColor = Slate50,
+                        unfocusedTextColor = Slate50
+                    ),
+                    shape = RoundedCornerShape(25.dp),
+                    leadingIcon = { Icon(androidx.compose.material.icons.Icons.Default.Search, contentDescription = "Search", tint = Slate400) },
+                    trailingIcon = {
+                        if (!searchQuery.isNullOrEmpty()) {
+                            IconButton(onClick = { searchQuery = null }, modifier = Modifier.size(20.dp)) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear", tint = Slate400)
+                            }
+                        }
+                    },
+                    singleLine = true
+                )
             }
             // Top Status Bar
             Row(
@@ -525,6 +546,7 @@ fun TipBottomSheet(
                                 val success = walletService.sendTip(video.authorName, selectedAmount)
                                 isSending = false
                                 if (success) {
+                                    android.widget.Toast.makeText(context, "Sent ${selectedAmount.toInt()} JAP to ${video.authorName}", android.widget.Toast.LENGTH_SHORT).show()
                                     isSuccess = true
                                 }
                             }
@@ -1048,79 +1070,25 @@ fun TikTokVerticalFeedComponent(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     var isFollowing by remember { mutableStateOf(false) }
-                    Button(
+                    com.example.ui.components.AnimatedFollowButton(
+                        isFollowing = isFollowing,
                         onClick = {
                             isFollowing = !isFollowing
                             if (isFollowing) {
                                 notificationService?.notifyNewFollower(video.authorName)
                             }
-                        },
-                        modifier = Modifier.height(28.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isFollowing) Slate800 else Gold500,
-                            contentColor = Slate50
-                        ),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text(
-                            text = if (isFollowing) "Following" else "Follow",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                        }
+                    )
                 }
                 com.example.ui.components.HashtagText(
                     text = video.description,
                     textColor = Slate200,
                     hashtagColor = Gold400,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    maxLines = 2,
-                    onHashtagClick = onHashtagClick,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    modifier = Modifier.padding(bottom = 16.dp),
+                    onHashtagClick = { hashtag ->
+                        onHashtagClick(hashtag)
+                    }
                 )
-                
-                // Bottom Action Row
-                Row(
-                    modifier = Modifier.padding(bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { }) {
-                        Text("↗️", fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Share", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { }) {
-                        Text("🔗", fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Copy Link", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { }) {
-                        Text("⬇️", fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Download", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { 
-                        android.widget.Toast.makeText(context, "Content reported", android.widget.Toast.LENGTH_SHORT).show()
-                    }) {
-                        Text("🚩", fontSize = 16.sp)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Report", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(percent = 50))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text("🎵", fontSize = 10.sp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(video.audioTrack, color = Slate400, fontSize = 10.sp, maxLines = 1)
-                }
             }
         }
     }
@@ -1132,44 +1100,39 @@ fun TrendingHashtagsSidebar(
     onHashtagClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (trendingHashtags.isEmpty()) return
+    
     var expanded by remember { mutableStateOf(false) }
     
     Column(
         modifier = modifier
-            .width(if (expanded) 150.dp else 48.dp)
-            .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
-            .background(Slate900.copy(alpha = 0.7f))
-            .padding(vertical = 16.dp)
+            .padding(start = 16.dp)
+            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(8.dp)
             .animateContentSize()
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { expanded = !expanded }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { expanded = !expanded }
         ) {
-            Icon(Icons.Default.TrendingUp, contentDescription = "Trending", tint = Gold400, modifier = Modifier.size(24.dp))
+            Icon(Icons.Default.TrendingUp, contentDescription = "Trending", tint = Gold400, modifier = Modifier.size(20.dp))
             if (expanded) {
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Trending Now", color = Slate50, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Trending", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
         
-        if (expanded && trendingHashtags.isNotEmpty()) {
+        if (expanded) {
             Spacer(modifier = Modifier.height(8.dp))
-            trendingHashtags.forEachIndexed { index, hashtag ->
-                Row(
+            trendingHashtags.forEach { hashtag ->
+                Text(
+                    text = hashtag,
+                    color = Slate100,
+                    fontSize = 12.sp,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
                         .clickable { onHashtagClick(hashtag) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("${index + 1}.", color = Slate400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(hashtag, color = Slate200, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                )
             }
         }
     }

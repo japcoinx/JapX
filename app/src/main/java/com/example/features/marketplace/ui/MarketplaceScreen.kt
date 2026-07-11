@@ -366,6 +366,7 @@ fun CheckoutBottomSheet(
     var isPurchasing by remember { mutableStateOf(false) }
     var isSuccess by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val networkFee = 0.5
     val totalAmount = asset.priceJap + networkFee
 
@@ -498,6 +499,7 @@ fun CheckoutBottomSheet(
                                 val success = walletService.sendTip(asset.creatorId, totalAmount) // Reusing sendTip for transfer
                                 isPurchasing = false
                                 if (success) {
+                                    android.widget.Toast.makeText(context, "Purchased rights for ${asset.title}", android.widget.Toast.LENGTH_SHORT).show()
                                     isSuccess = true
                                 }
                             }

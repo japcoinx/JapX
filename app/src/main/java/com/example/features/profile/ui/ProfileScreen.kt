@@ -1,58 +1,160 @@
 package com.example.features.profile.ui
 
+
+
+import androidx.compose.material.icons.filled.Upload
+
+
 import kotlinx.coroutines.delay
+
+
 import kotlinx.coroutines.launch
+
+
 import androidx.compose.foundation.Image
+
+
 import androidx.compose.foundation.background
+
+
 import androidx.compose.foundation.border
+
+
 import androidx.compose.foundation.layout.*
+
+
 import androidx.compose.foundation.lazy.grid.GridCells
+
+
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+
+
 import androidx.compose.foundation.lazy.grid.items
+
+
 import androidx.compose.foundation.shape.CircleShape
+
+
 import androidx.compose.foundation.shape.RoundedCornerShape
+
+
 import androidx.compose.material.icons.Icons
+
+
 import androidx.compose.material.icons.filled.PlayArrow
+
+
 import androidx.compose.material.icons.filled.CheckCircle
+
+
 import androidx.compose.material3.*
+
+
 import androidx.compose.runtime.*
+
+
 import androidx.compose.ui.Alignment
+
+
 import androidx.compose.ui.Modifier
+
+
 import androidx.compose.ui.draw.clip
+
+
 import androidx.compose.ui.graphics.Color
+
+
 import androidx.compose.ui.layout.ContentScale
+
+
 import androidx.compose.ui.res.painterResource
+
+
 import androidx.compose.ui.text.font.FontWeight
+
+
 import androidx.compose.ui.unit.dp
+
+
 import androidx.compose.ui.unit.sp
+
+
 import coil.compose.AsyncImage
+
+
 import com.example.ui.theme.*
+
+
 import com.example.ui.components.shimmerEffect
 
+
+
 import androidx.compose.foundation.verticalScroll
+
+
 import androidx.compose.foundation.rememberScrollState
+
+
 import androidx.compose.material.icons.filled.ShoppingCart
+
+
 import androidx.compose.material.icons.filled.List
+
+
 import androidx.compose.material.icons.filled.Link
+
+
 import androidx.compose.material.icons.filled.Add
+
+
 import androidx.compose.material.icons.filled.Delete
+
+
 import androidx.compose.material.icons.filled.Settings
+
+
 import androidx.compose.material.icons.filled.ShowChart
+
+
 import androidx.compose.material.icons.filled.Public
+
+
 import androidx.compose.material.icons.filled.Videocam
+
+
 import com.example.ui.theme.ThemeMode
 
+
+
 import androidx.compose.foundation.clickable
+
+
 import com.patrykandpatrick.vico.compose.axis.horizontal.rememberBottomAxis
+
+
 import com.patrykandpatrick.vico.compose.axis.vertical.rememberStartAxis
+
+
 import com.patrykandpatrick.vico.compose.chart.Chart
+
+
 import com.patrykandpatrick.vico.compose.chart.line.lineChart
+
+
 import com.patrykandpatrick.vico.core.entry.entryModelOf
+
+
 import com.patrykandpatrick.vico.compose.style.ProvideChartStyle
+
+
 import com.patrykandpatrick.vico.compose.m3.style.m3ChartStyle
 
+
 @OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
+
 fun ProfileScreen(
     onNavigateToWallet: () -> Unit = {},
     onNavigateToMarketplace: () -> Unit = {},
@@ -68,6 +170,7 @@ fun ProfileScreen(
     var bio by remember { mutableStateOf("Digital creator & AI enthusiast \nBuilding the future of short-form video") }
     var profilePicture by remember { mutableStateOf("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80") }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var showDomainMarketplace by remember { mutableStateOf(false) }
     var isVerified by remember { mutableStateOf(true) }
     var isJapIdConnected by remember { mutableStateOf(true) }
@@ -130,10 +233,8 @@ fun ProfileScreen(
                     titleContentColor = Slate100
                 ),
                 actions = {
-                    IconButton(onClick = {
-                        com.example.core.data.ThemeManager.toggleThemeMode(context)
-                    }) {
-                        Icon(Icons.Default.Settings, contentDescription = "Toggle Theme", tint = Slate100)
+                    IconButton(onClick = { showSettingsSheet = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Slate100)
                     }
                     IconButton(onClick = onNavigateToMarketplace) {
                         Icon(Icons.Default.ShoppingCart, contentDescription = "Marketplace", tint = Slate100)
@@ -380,6 +481,14 @@ fun ProfileScreen(
         )
     }
 
+    if (showSettingsSheet) {
+        val settingsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        SettingsBottomSheet(
+            onDismiss = { showSettingsSheet = false },
+            sheetState = settingsSheetState
+        )
+    }
+
     if (showDomainMarketplace) {
         val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         DomainMarketplaceBottomSheet(
@@ -389,7 +498,9 @@ fun ProfileScreen(
     }
 }
 
+
 @OptIn(ExperimentalMaterial3Api::class)
+
 @Composable
 fun EditProfileDialog(
     initialName: String,
@@ -404,6 +515,14 @@ fun EditProfileDialog(
     var name by remember { mutableStateOf(initialName) }
     var bio by remember { mutableStateOf(initialBio) }
     var picture by remember { mutableStateOf(initialProfilePicture) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            picture = uri.toString()
+        }
+    }
     var accountType by remember { mutableStateOf(initialAccountType) }
     var bioLinks by remember { mutableStateOf(initialBioLinks) }
     
@@ -500,6 +619,15 @@ fun EditProfileDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Button(
+                    onClick = { imagePickerLauncher.launch("image/*") },
+                    colors = ButtonDefaults.buttonColors(containerColor = Slate800, contentColor = Gold500),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Upload, contentDescription = "Upload Picture", modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Upload Avatar (PNG/JPEG)")
+                }
                 
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Links", color = Slate100, fontWeight = FontWeight.Bold)
@@ -577,6 +705,7 @@ fun EditProfileDialog(
     )
 }
 
+
 @Composable
 fun ProfileStat(count: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -593,6 +722,7 @@ fun ProfileStat(count: String, label: String) {
         )
     }
 }
+
 
 @Composable
 fun VideoThumbnail(url: String) {
@@ -630,6 +760,7 @@ fun VideoThumbnail(url: String) {
         }
     }
 }
+
 
 @Composable
 fun CreatorStockCard() {
@@ -673,6 +804,7 @@ fun CreatorStockCard() {
         }
     }
 }
+
 
 @Composable
 fun ProfileSkeleton() {
@@ -751,6 +883,7 @@ enum class TimeRange(val label: String) {
     THIRTY_DAYS("30 Days"),
     ALL_TIME("All Time")
 }
+
 
 @Composable
 fun RewardStatsChart() {
@@ -831,6 +964,7 @@ data class DigitalAsset(
     val price: Double? = null
 )
 
+
 @Composable
 fun DigitalAssetCard(asset: DigitalAsset) {
     Card(
@@ -873,6 +1007,85 @@ fun DigitalAssetCard(asset: DigitalAsset) {
                     Text("Owned", color = Slate400, fontSize = 12.sp)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsBottomSheet(
+    onDismiss: () -> Unit,
+    sheetState: SheetState
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val themeMode = com.example.core.data.ThemeManager.themeMode.collectAsState()
+    var twoFactorEnabled by remember { mutableStateOf(false) } // High value wallet users 2FA
+    
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Slate900,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate600) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp)
+        ) {
+            Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Slate50, modifier = Modifier.padding(bottom = 16.dp))
+            
+            // Theme Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Dark Mode", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
+                    Text("Enable dark mode theme", fontSize = 12.sp, color = Slate400)
+                }
+                Switch(
+                    checked = themeMode.value == com.example.ui.theme.ThemeMode.DARK,
+                    onCheckedChange = { com.example.core.data.ThemeManager.toggleThemeMode(context) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Slate950,
+                        checkedTrackColor = Gold500,
+                        uncheckedThumbColor = Slate400,
+                        uncheckedTrackColor = Slate800
+                    )
+                )
+            }
+            
+            HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
+            
+            // 2FA Toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Two-Factor Authentication", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
+                    Text("Use Jap ID for 2FA to protect your high-value wallet operations", fontSize = 12.sp, color = Slate400, maxLines = 2)
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Switch(
+                    checked = twoFactorEnabled,
+                    onCheckedChange = { twoFactorEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Slate950,
+                        checkedTrackColor = Gold500,
+                        uncheckedThumbColor = Slate400,
+                        uncheckedTrackColor = Slate800
+                    )
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(32.dp))
         }
     }
 }

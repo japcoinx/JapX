@@ -191,7 +191,10 @@ fun AnalyticsCard(title: String, value: String, icon: androidx.compose.ui.graphi
 
 @Composable
 fun CreatePostTab() {
-    Column(modifier = Modifier.fillMaxSize().padding(24.dp)) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var musicCopyrightAccepted by remember { mutableStateOf(false) }
+    var hasMedia by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp).imePadding()) {
         Spacer(modifier = Modifier.height(16.dp))
         OutlinedTextField(
             value = "",
@@ -211,7 +214,7 @@ fun CreatePostTab() {
         Spacer(modifier = Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Button(
-                onClick = {},
+                onClick = { hasMedia = !hasMedia },
                 colors = ButtonDefaults.buttonColors(containerColor = Slate800),
                 modifier = Modifier.weight(1f).height(50.dp),
                 shape = RoundedCornerShape(12.dp)
@@ -232,8 +235,27 @@ fun CreatePostTab() {
             }
         }
         Spacer(modifier = Modifier.height(32.dp))
+        if (hasMedia) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { musicCopyrightAccepted = !musicCopyrightAccepted }
+            ) {
+                Checkbox(
+                    checked = musicCopyrightAccepted,
+                    onCheckedChange = { musicCopyrightAccepted = it },
+                    colors = CheckboxDefaults.colors(checkedColor = Gold500, uncheckedColor = Slate500)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("I accept the music \uD83C\uDFB6 copyrights \u00A9\uFE0F", color = Slate300, fontSize = 14.sp)
+            }
+        }
         Button(
-            onClick = {},
+            onClick = {
+                android.widget.Toast.makeText(context, "Post published successfully!", android.widget.Toast.LENGTH_SHORT).show()
+                hasMedia = false
+                musicCopyrightAccepted = false
+            },
+            enabled = !hasMedia || musicCopyrightAccepted,
             colors = ButtonDefaults.buttonColors(containerColor = Gold600),
             modifier = Modifier.fillMaxWidth().height(56.dp),
             shape = RoundedCornerShape(12.dp)

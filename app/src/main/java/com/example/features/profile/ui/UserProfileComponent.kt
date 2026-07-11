@@ -22,6 +22,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.Link
 import coil.compose.AsyncImage
 import com.example.ui.theme.*
 import com.example.services.video.VideoModel
@@ -32,6 +35,7 @@ fun UserProfileComponent(
     userId: String,
     japIdProfile: JapIdProfile?,
     bio: String,
+    websiteUrl: String? = null,
     followers: String,
     following: String,
     posts: String,
@@ -41,8 +45,10 @@ fun UserProfileComponent(
     onBack: () -> Unit = {},
     onMessageClick: () -> Unit = {}
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val blockedUsers by com.example.core.data.BlockManager.blockedUsers.collectAsState()
     val isBlocked = blockedUsers.contains(userId)
+    var isFollowing by remember { mutableStateOf(false) }
 
     if (isLoading || japIdProfile == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -120,6 +126,28 @@ fun UserProfileComponent(
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
+            if (!websiteUrl.isNullOrEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val uriHandler = LocalUriHandler.current
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { uriHandler.openUri(websiteUrl) }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Link,
+                        contentDescription = "Website",
+                        tint = Gold400,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = websiteUrl,
+                        color = Gold400,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -136,14 +164,23 @@ fun UserProfileComponent(
                     Text("Unblock User", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Button(
-                    onClick = { /* Follow action */ },
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
+                com.example.ui.components.AnimatedFollowButton(
+                    isFollowing = isFollowing,
+                    onClick = {
+                        isFollowing = !isFollowing
+                        if (isFollowing) {
+                            android.widget.Toast.makeText(context, "Following ${japIdProfile.username}", android.widget.Toast.LENGTH_SHORT).show()
+                        } else {
+                            android.widget.Toast.makeText(context, "Unfollowed ${japIdProfile.username}", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    height = 40.dp,
+                    unfollowedWidth = 100.dp,
+                    followedWidth = 100.dp,
+                    fontSize = 14.sp,
                     shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Follow", fontWeight = FontWeight.Bold)
-                }
+                )
                 Button(
                     onClick = onMessageClick,
                     modifier = Modifier.weight(1f).height(40.dp),
