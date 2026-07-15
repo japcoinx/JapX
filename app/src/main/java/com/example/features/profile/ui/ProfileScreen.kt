@@ -2,6 +2,7 @@ package com.example.features.profile.ui
 
 
 
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Upload
 
 
@@ -160,6 +161,7 @@ fun ProfileScreen(
     onNavigateToMarketplace: () -> Unit = {},
     onNavigateToDao: () -> Unit = {},
     onNavigateToJapId: () -> Unit = {},
+    onNavigateToJapXConnect: () -> Unit = {},
     onNavigateToLivestream: () -> Unit = {},
     onMessage: () -> Unit = {}
 ) {
@@ -367,6 +369,19 @@ fun ProfileScreen(
                     Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Domains")
+                }
+                Button(
+                    onClick = onNavigateToJapXConnect,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Emerald600,
+                        contentColor = Slate50
+                    ),
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Connect")
                 }
             }
 

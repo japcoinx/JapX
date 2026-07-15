@@ -20,9 +20,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import android.content.Context
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.scale
 import com.example.ui.theme.*
 import com.example.core.data.MessageEntity
 import java.text.SimpleDateFormat
@@ -35,6 +43,8 @@ data class Message(
     val isFromMe: Boolean,
     val timestamp: String,
     val isEncrypted: Boolean = true,
+    val isVoiceNote: Boolean = false,
+    val voiceNoteDuration: String = "",
     val status: MessageStatus = MessageStatus.SENT
 )
 
@@ -57,13 +67,21 @@ fun ChatScreen(
     val messageEntities by remember(contactName) { viewModel.getMessages(contactName) }.collectAsState()
     val dateFormat = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
     
+    var isRecording by remember { mutableStateOf(false) }
+    var recordingDuration by remember { mutableStateOf(0) }
+    LaunchedEffect(isRecording) {
+        while (isRecording) {
+            delay(1000)
+            recordingDuration++
+        }
+    }
     var messageText by remember { 
-        mutableStateOf(prefs.getString("draft_$contactName", "") ?: "")
+        mutableStateOf(prefs.getString("draft_\$contactName", "") ?: "")
     }
 
     DisposableEffect(Unit) {
         onDispose {
-            prefs.edit().putString("draft_$contactName", messageText).apply()
+            prefs.edit().putString("draft_\$contactName", messageText).apply()
         }
     }
 
@@ -130,7 +148,16 @@ fun ChatScreen(
                             value = messageText,
                             onValueChange = { messageText = it },
                             modifier = Modifier.weight(1f),
-                            placeholder = { Text("Encrypted DM...", color = Slate400) },
+                            placeholder = {
+                                if (isRecording) {
+                                    val mins = recordingDuration / 60
+                                    val secs = recordingDuration % 60
+                                    Text("Recording... %d:%02d".format(mins, secs), color = Emerald400)
+                                } else {
+                                    Text("Encrypted DM...", color = Slate400)
+                                }
+                            },
+                            enabled = !isRecording,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Gold400,
                                 unfocusedBorderColor = Slate700,
@@ -140,18 +167,43 @@ fun ChatScreen(
                             shape = RoundedCornerShape(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(
-                            onClick = {
-                                if (messageText.isNotBlank()) {
-                                    viewModel.sendMessage(contactName, messageText, true)
-                                    messageText = ""
-                                }
-                            },
+                        val isMic = messageText.isBlank()
+                        val scale by animateFloatAsState(if (isRecording) 1.2f else 1f)
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(Gold600, CircleShape)
+                                .scale(scale)
+                                .background(if (isRecording) Emerald500 else Gold600, CircleShape)
+                                .pointerInput(isMic) {
+                                    if (isMic) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                isRecording = true
+                                                recordingDuration = 0
+                                                tryAwaitRelease()
+                                                isRecording = false
+                                                if (recordingDuration > 0) {
+                                                    val mins = recordingDuration / 60
+                                                    val secs = recordingDuration % 60
+                                                    viewModel.sendMessage(contactName, "[VOICE_NOTE] %d:%02d".format(mins, secs), true)
+                                                }
+                                                recordingDuration = 0
+                                            }
+                                        )
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Slate50)
+                            if (isMic) {
+                                Icon(Icons.Default.Mic, contentDescription = "Record", tint = Slate50)
+                            } else {
+                                IconButton(onClick = {
+                                    viewModel.sendMessage(contactName, messageText, true)
+                                    messageText = ""
+                                }) {
+                                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Slate50)
+                                }
+                            }
                         }
                     }
                 }
@@ -171,12 +223,17 @@ fun ChatScreen(
                     "READ" -> MessageStatus.READ
                     else -> MessageStatus.SENT
                 }
+                val isVoice = entity.text.startsWith("[VOICE_NOTE]")
+                val text = if (isVoice) "" else entity.text
+                val duration = if (isVoice) entity.text.removePrefix("[VOICE_NOTE]").trim() else ""
                 MessageBubble(message = Message(
                     id = entity.id.toString(),
-                    text = entity.text,
+                    text = text,
                     isFromMe = entity.isFromMe,
                     timestamp = dateFormat.format(Date(entity.timestamp)),
-                    status = status
+                    status = status,
+                    isVoiceNote = isVoice,
+                    voiceNoteDuration = duration
                 ))
             }
         }
@@ -200,11 +257,23 @@ fun MessageBubble(message: Message) {
                     .background(backgroundColor, shape)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
-                Text(
-                    text = message.text,
-                    color = Slate50,
-                    fontSize = 15.sp
-                )
+                if (message.isVoiceNote) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Play", tint = Slate50, modifier = Modifier.size(24.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f, fill = false).widthIn(min = 100.dp, max = 200.dp).height(4.dp).background(Slate400, CircleShape)) {
+                            Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(0.3f).background(Slate50, CircleShape))
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(message.voiceNoteDuration, color = Slate50, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Text(
+                        text = message.text,
+                        color = Slate50,
+                        fontSize = 15.sp
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -252,7 +321,7 @@ fun MessageStatusIndicator(status: MessageStatus) {
                 )
                 Icon(
                     Icons.Default.Check,
-                    contentDescription = "Delivered",
+                    contentDescription = null,
                     tint = Slate400,
                     modifier = Modifier.size(14.dp).offset(x = (-6).dp)
                 )
@@ -268,7 +337,7 @@ fun MessageStatusIndicator(status: MessageStatus) {
                 )
                 Icon(
                     Icons.Default.Check,
-                    contentDescription = "Read",
+                    contentDescription = null,
                     tint = Gold400,
                     modifier = Modifier.size(14.dp).offset(x = (-6).dp)
                 )

@@ -24,6 +24,7 @@ object Destinations {
     const val LIVESTREAM = "livestream"
     const val CHAT = "chat/{creatorName}"
     const val USER_PROFILE = "user_profile/{userId}"
+    const val JAPX_CONNECT = "japx_connect"
 }
 
 @Composable
@@ -49,6 +50,7 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                         onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
                         onNavigateToDao = { navController.navigate(Destinations.DAO) },
                         onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) },
+                        onNavigateToJapXConnect = { navController.navigate(Destinations.JAPX_CONNECT) },
                         onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) },
                         onMessage = { navController.navigate("chat/japcoinx") }
                     )
@@ -63,6 +65,12 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
         }
         composable(Destinations.DAO) {
             com.example.features.dao.ui.DaoScreen()
+        }
+        composable(Destinations.JAPX_CONNECT) {
+            com.example.features.connect.ui.JapXConnectScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToChat = { navController.navigate("chat/${android.net.Uri.encode(it)}") }
+            )
         }
         composable(Destinations.JAP_ID) {
             com.example.features.japid.ui.JapIdScreen(onBack = { navController.popBackStack() })
