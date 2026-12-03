@@ -1,0 +1,1229 @@
+package com.example.features.feed.ui
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
+import com.example.core.data.VideoCommentEntity
+import com.example.services.notifications.NotificationService
+import com.example.services.video.VideoModel
+import com.example.services.wallet.WalletService
+import com.example.ui.components.shimmerEffect
+import com.example.ui.theme.Emerald400
+import com.example.ui.theme.Emerald500
+import com.example.ui.theme.Emerald600
+import com.example.ui.theme.Gold400
+import com.example.ui.theme.Gold500
+import com.example.ui.theme.Gold600
+import com.example.ui.theme.Purple400
+import com.example.ui.theme.Slate100
+import com.example.ui.theme.Slate200
+import com.example.ui.theme.Slate300
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate600
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
+import com.example.ui.theme.Slate950
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun FeedSkeleton() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Slate900)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, Slate950.copy(alpha = 0.8f)),
+                        startY = 0f,
+                        endY = 2000f
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            repeat(3) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .shimmerEffect()
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+                .fillMaxWidth(0.7f),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .shimmerEffect()
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Box(
+                    modifier = Modifier
+                        .height(20.dp)
+                        .width(120.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .shimmerEffect()
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .height(16.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp))
+                    .shimmerEffect()
+            )
+            Box(
+                modifier = Modifier
+                    .height(16.dp)
+                    .fillMaxWidth(0.6f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .shimmerEffect()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VideoCommentsBottomSheet(
+    video: VideoModel,
+    comments: List<VideoCommentEntity>,
+    onAddComment: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var commentText by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Slate900,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate600) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 320.dp, max = 520.dp)
+                .imePadding()
+                .padding(horizontal = 20.dp)
+        ) {
+            Text(
+                text = "Comments (${comments.size})",
+                color = Slate50,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = Slate800)
+
+            if (comments.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No comments yet. Be the first to comment!",
+                        color = Slate400,
+                        fontSize = 14.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(comments, key = { it.id }) { comment ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Slate800),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = comment.authorName.removePrefix("@").take(1).uppercase(),
+                                    color = Gold400,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = comment.authorName,
+                                    color = Slate300,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = comment.text,
+                                    color = Slate50,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = Slate800)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = { commentText = it },
+                    placeholder = { Text("Add a comment...", color = Slate500, fontSize = 14.sp) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("video_comment_input"),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Slate950,
+                        unfocusedContainerColor = Slate950,
+                        focusedBorderColor = Gold500,
+                        unfocusedBorderColor = Slate700,
+                        focusedTextColor = Slate50,
+                        unfocusedTextColor = Slate50
+                    ),
+                    shape = RoundedCornerShape(24.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        if (commentText.isNotBlank()) {
+                            onAddComment(commentText.trim())
+                            commentText = ""
+                        }
+                    },
+                    enabled = commentText.isNotBlank(),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(if (commentText.isNotBlank()) Gold500 else Slate800)
+                        .testTag("send_comment_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Send comment",
+                        tint = if (commentText.isNotBlank()) Slate950 else Slate500
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TipBottomSheet(
+    video: VideoModel,
+    walletService: WalletService,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val balance by walletService.balance.collectAsState()
+    var selectedAmount by remember { mutableStateOf(50.0) }
+    var isSending by remember { mutableStateOf(false) }
+    var isSuccess by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Slate900,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate600) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            if (isSuccess) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Success",
+                    tint = Emerald400,
+                    modifier = Modifier.size(64.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                Text("Tip Sent Successfully!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("You sent $selectedAmount JAP to ${video.authorName}", color = Slate300, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(32.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Slate800)
+                ) {
+                    Text("Done")
+                }
+            } else {
+                Text(
+                    text = "Send Tip to ${video.authorName}",
+                    color = Slate50,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "Current Balance: $balance JAP",
+                    color = Slate400,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(bottom = 24.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    listOf(10.0, 50.0, 100.0, 500.0).forEach { amount ->
+                        val isSelected = selectedAmount == amount
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isSelected) Gold600 else Slate800)
+                                .clickable { selectedAmount = amount }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "${amount.toInt()}",
+                                color = if (isSelected) Slate50 else Slate300,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Button(
+                    onClick = {
+                        if (balance >= selectedAmount) {
+                            isSending = true
+                            coroutineScope.launch {
+                                val success = walletService.sendTip(video.authorName, selectedAmount)
+                                isSending = false
+                                if (success) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Sent ${selectedAmount.toInt()} JAP to ${video.authorName}",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                    isSuccess = true
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (balance >= selectedAmount) Gold600 else Slate700
+                    ),
+                    shape = RoundedCornerShape(25.dp),
+                    enabled = !isSending && balance >= selectedAmount
+                ) {
+                    Crossfade(targetState = isSending, label = "send_animation") { sending ->
+                        if (sending) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val infiniteTransition = rememberInfiniteTransition(label = "processing")
+                                val scale by infiniteTransition.animateFloat(
+                                    initialValue = 0.8f,
+                                    targetValue = 1.2f,
+                                    animationSpec = infiniteRepeatable(
+                                        animation = tween(500, easing = FastOutSlowInEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                    ),
+                                    label = "scale"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .scale(scale)
+                                        .clip(CircleShape)
+                                        .background(Emerald400),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("JAP", color = Slate900, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Text("Processing...", color = Slate50, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(
+                                text = if (balance >= selectedAmount) "Send $selectedAmount JAP" else "Insufficient Balance",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+data class StoryModel(
+    val id: String,
+    val authorName: String,
+    val authorImageUrl: String,
+    val isCloseFriends: Boolean = false,
+    val isViewed: Boolean = false,
+    val isAddButton: Boolean = false,
+    val timestamp: Long = System.currentTimeMillis()
+)
+
+@Composable
+fun StoryItem(story: StoryModel, onClick: () -> Unit) {
+    var remainingTime by remember(story.timestamp) {
+        mutableStateOf(maxOf(0L, (story.timestamp + 24 * 60 * 60 * 1000L) - System.currentTimeMillis()))
+    }
+
+    LaunchedEffect(story.timestamp) {
+        while (remainingTime > 0) {
+            delay(60000)
+            remainingTime = maxOf(0L, (story.timestamp + 24 * 60 * 60 * 1000L) - System.currentTimeMillis())
+        }
+    }
+
+    val hours = remainingTime / (1000 * 60 * 60)
+    val minutes = (remainingTime % (1000 * 60 * 60)) / (1000 * 60)
+    val timeString = if (hours > 0) "${hours}h" else "${minutes}m"
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (story.isAddButton) SolidColor(Slate800)
+                        else if (story.isCloseFriends && !story.isViewed) SolidColor(Emerald500)
+                        else if (!story.isViewed) Brush.linearGradient(listOf(Purple400, Gold500))
+                        else SolidColor(Slate700)
+                    )
+                    .padding(if (story.isAddButton) 0.dp else 2.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(Slate950)
+                        .padding(if (story.isAddButton) 0.dp else 2.dp)
+                ) {
+                    if (story.isAddButton) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Slate800),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Story", tint = Slate300, modifier = Modifier.size(26.dp))
+                        }
+                    } else {
+                        AsyncImage(
+                            model = story.authorImageUrl,
+                            contentDescription = "Story from ${story.authorName}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                        )
+                    }
+                }
+            }
+
+            if (!story.isAddButton && remainingTime > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .offset(y = 6.dp)
+                        .background(Slate900, RoundedCornerShape(8.dp))
+                        .border(1.dp, Slate700, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "⏳ $timeString",
+                        color = Slate200,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = story.authorName,
+            color = Slate300,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddStoryDialog(
+    onDismiss: () -> Unit,
+    onAddStory: (Boolean) -> Unit
+) {
+    var isCloseFriends by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Slate900
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("Add Story", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Stories disappear after 24 hours.", color = Slate400, fontSize = 14.sp)
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Button(
+                    onClick = { isCloseFriends = false },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (!isCloseFriends) Gold600 else Slate800
+                    )
+                ) {
+                    Text("Public", color = Slate50)
+                }
+
+                Button(
+                    onClick = { isCloseFriends = true },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isCloseFriends) Emerald600 else Slate800
+                    )
+                ) {
+                    Text("Close Friends", color = Slate50)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = { onAddStory(isCloseFriends) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold500),
+                shape = RoundedCornerShape(25.dp)
+            ) {
+                Text("Upload Story", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+fun StoryViewerDialog(
+    story: StoryModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val notificationService = remember { NotificationService(context) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            AsyncImage(
+                model = story.authorImageUrl,
+                contentDescription = "Story Content",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .align(Alignment.TopStart),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = Color.White)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                AsyncImage(
+                    model = story.authorImageUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(story.authorName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                if (story.isCloseFriends) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(Emerald500, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text("Close Friends", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(24.dp)
+                    .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(32.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                val emojis = listOf("❤️", "😂", "😮", "😢", "🔥")
+                emojis.forEach { emoji ->
+                    Text(
+                        text = emoji,
+                        fontSize = 28.sp,
+                        modifier = Modifier.clickable {
+                            notificationService.notifyStoryReaction(story.authorName, emoji)
+                            android.widget.Toast.makeText(context, "Reaction sent!", android.widget.Toast.LENGTH_SHORT).show()
+                            onDismiss()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TrendingHashtagsSidebar(
+    trendingHashtags: List<String>,
+    onHashtagClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (trendingHashtags.isEmpty()) return
+
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .padding(start = 16.dp)
+            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(8.dp)
+            .animateContentSize()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { expanded = !expanded }
+        ) {
+            Icon(Icons.AutoMirrored.Filled.TrendingUp, contentDescription = "Trending", tint = Gold400, modifier = Modifier.size(20.dp))
+            if (expanded) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Trending", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        if (expanded) {
+            Spacer(modifier = Modifier.height(8.dp))
+            trendingHashtags.forEach { hashtag ->
+                Text(
+                    text = hashtag,
+                    color = Slate100,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .padding(vertical = 4.dp)
+                        .clickable { onHashtagClick(hashtag) }
+                )
+            }
+        }
+    }
+}
+
+private val VibelyPink = Color(0xFFFE2C55)
+
+@Composable
+fun VibelyTopBar(
+    activeTab: com.example.services.video.FeedTab,
+    onTabChanged: (com.example.services.video.FeedTab) -> Unit,
+    onSearchTap: () -> Unit,
+    onLiveTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        IconButton(
+            onClick = onLiveTap,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("vibely_live_button")
+        ) {
+            Box(
+                modifier = Modifier
+                    .border(1.5.dp, Color.White, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "LIVE",
+                    color = Color.White,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            com.example.services.video.FeedTab.entries.forEach { tab ->
+                val selected = tab == activeTab
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clickable { onTabChanged(tab) }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .testTag("vibely_tab_${tab.name.lowercase()}")
+                ) {
+                    Text(
+                        text = tab.label,
+                        color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
+                        fontSize = 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(26.dp)
+                            .height(2.5.dp)
+                            .clip(RoundedCornerShape(1.5.dp))
+                            .background(if (selected) Color.White else Color.Transparent)
+                    )
+                }
+            }
+        }
+
+        IconButton(
+            onClick = onSearchTap,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("vibely_search_button")
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.Search,
+                contentDescription = "Search videos",
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun VibelyActionRail(
+    video: VideoModel,
+    isLiked: Boolean,
+    likesCount: Int,
+    isBookmarked: Boolean,
+    bookmarksCount: Int,
+    sharesCount: Int,
+    isFollowing: Boolean,
+    isMuted: Boolean,
+    isPlaybackSpinning: Boolean,
+    onToggleMute: () -> Unit,
+    onFollowTap: () -> Unit,
+    onProfileTap: () -> Unit,
+    onLikeTap: () -> Unit,
+    onCommentTap: () -> Unit,
+    onBookmarkTap: () -> Unit,
+    onShareTap: () -> Unit,
+    onTipTap: () -> Unit,
+    onUploadTap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.width(64.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Creator Avatar with floating + Follow Badge (Vibely _AvatarFollowButton)
+        Box(
+            contentAlignment = Alignment.BottomCenter,
+            modifier = Modifier.padding(bottom = 6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .border(1.5.dp, Color.White, CircleShape)
+                    .background(Slate800)
+                    .clickable { onProfileTap() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (video.authorAvatarUrl.isNotEmpty()) {
+                    AsyncImage(
+                        model = video.authorAvatarUrl,
+                        contentDescription = "Creator ${video.authorName}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Text(
+                        text = video.authorName.removePrefix("@").take(1).uppercase(),
+                        color = Gold400,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .offset(y = 9.dp)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (isFollowing) Emerald500 else VibelyPink)
+                    .border(1.dp, Color.White, CircleShape)
+                    .clickable { onFollowTap() }
+                    .testTag("vibely_follow_badge"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFollowing) androidx.compose.material.icons.Icons.Default.Check else Icons.Default.Add,
+                    contentDescription = if (isFollowing) "Following" else "Follow creator",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        // Mute / Unmute Audio
+        IconButton(
+            onClick = onToggleMute,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.35f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .testTag("vibely_mute_button")
+        ) {
+            Icon(
+                imageVector = if (isMuted) androidx.compose.material.icons.Icons.AutoMirrored.Filled.VolumeOff else androidx.compose.material.icons.Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = if (isMuted) "Unmute video" else "Mute video",
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        // Like Action
+        VibelyRailActionItem(
+            icon = androidx.compose.material.icons.Icons.Default.Favorite,
+            contentDescription = "Like video",
+            tint = if (isLiked) VibelyPink else Color.White,
+            countText = com.example.core.data.formatCompactCount(likesCount),
+            onClick = onLikeTap,
+            testTag = "like_video_button"
+        )
+
+        // Comment Action
+        VibelyRailActionItem(
+            icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.Chat,
+            contentDescription = "Comments",
+            tint = Color.White,
+            countText = com.example.core.data.formatCompactCount(video.commentsCount),
+            onClick = onCommentTap,
+            testTag = "comment_video_button"
+        )
+
+        // Bookmark / Save Action
+        VibelyRailActionItem(
+            icon = if (isBookmarked) androidx.compose.material.icons.Icons.Default.Bookmark else androidx.compose.material.icons.Icons.Default.BookmarkBorder,
+            contentDescription = if (isBookmarked) "Remove bookmark" else "Bookmark video",
+            tint = if (isBookmarked) Gold400 else Color.White,
+            countText = com.example.core.data.formatCompactCount(bookmarksCount),
+            onClick = onBookmarkTap,
+            testTag = "vibely_bookmark_button"
+        )
+
+        // Share / Repost Action
+        VibelyRailActionItem(
+            icon = androidx.compose.material.icons.Icons.Default.Share,
+            contentDescription = "Share video",
+            tint = Color.White,
+            countText = com.example.core.data.formatCompactCount(sharesCount),
+            onClick = onShareTap,
+            testTag = "vibely_share_button"
+        )
+
+        // JAP Creator Tip
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(
+                onClick = onTipTap,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(Gold600)
+                    .border(1.dp, Gold400.copy(alpha = 0.7f), CircleShape)
+                    .testTag("vibely_tip_button")
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.CardGiftcard,
+                    contentDescription = "Send JAP tip",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Text(
+                text = "TIP",
+                color = Gold400,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Upload / Post Shortcut
+        IconButton(
+            onClick = onUploadTap,
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(1.dp, Gold500.copy(alpha = 0.7f), CircleShape)
+                .testTag("feed_rail_upload_button")
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.CloudUpload,
+                contentDescription = "Upload short video",
+                tint = Gold400,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        // Vibely Spinning Music Disc
+        VibelyMusicDisc(
+            avatarUrl = video.authorAvatarUrl,
+            isSpinning = isPlaybackSpinning
+        )
+    }
+}
+
+@Composable
+private fun VibelyRailActionItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    tint: Color,
+    countText: String,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        IconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.30f))
+                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                .testTag(testTag)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(25.dp)
+            )
+        }
+        Text(
+            text = countText,
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+    }
+}
+
+@Composable
+fun VibelyMusicDisc(
+    avatarUrl: String,
+    isSpinning: Boolean
+) {
+    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
+
+    LaunchedEffect(isSpinning) {
+        if (isSpinning) {
+            while (true) {
+                val target = rotation.value + 360f
+                rotation.animateTo(
+                    targetValue = target,
+                    animationSpec = tween(durationMillis = 4200, easing = androidx.compose.animation.core.LinearEasing)
+                )
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color.Black)
+            .border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+            .padding(6.dp)
+            .graphicsLayer {
+                rotationZ = rotation.value % 360f
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (avatarUrl.isNotEmpty()) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = "Audio disc art",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Purple400, Gold500))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.MusicNote,
+                    contentDescription = "Audio track",
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun VibelyVideoInfo(
+    video: VideoModel,
+    onAuthorClick: () -> Unit,
+    onHashtagClick: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cleanHandle = if (video.authorName.startsWith("@")) video.authorName else "@${video.authorName}"
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 84.dp, bottom = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { onAuthorClick() }
+        ) {
+            Text(
+                text = cleanHandle,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (video.isVerified) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "Verified Creator",
+                    tint = Color(0xFF38BDF8),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .background(Slate900.copy(alpha = 0.72f), RoundedCornerShape(6.dp))
+                    .border(1.dp, Gold500.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = video.topic,
+                    color = Gold400,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        if (video.description.isNotBlank()) {
+            com.example.ui.components.HashtagText(
+                text = video.description,
+                textColor = Color.White.copy(alpha = 0.95f),
+                hashtagColor = Gold400,
+                onHashtagClick = onHashtagClick
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = androidx.compose.material.icons.Icons.Default.MusicNote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = video.audioTrack,
+                color = Color.White.copy(alpha = 0.9f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

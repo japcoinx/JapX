@@ -7,16 +7,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import android.net.Uri
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.example.features.chat.ui.ChatListScreen
 import com.example.features.notifications.ui.NotificationsScreen
 import com.example.features.feed.ui.FeedScreen
 import com.example.features.wallet.ui.WalletScreen
+import kotlinx.coroutines.launch
 
 object Destinations {
     const val PAGER = "pager"
+    const val UPLOAD_VIDEO = "upload_video"
+    const val UPLOAD_VIDEO_ROUTE = "upload_video?uri={uri}&record={record}"
     const val WALLET = "wallet"
     const val MARKETPLACE = "marketplace"
     const val DAO = "dao"
@@ -29,6 +35,7 @@ object Destinations {
 
 @Composable
 fun AppNavigation(navController: NavHostController, pagerState: androidx.compose.foundation.pager.PagerState) {
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
     NavHost(navController = navController, startDestination = Destinations.PAGER) {
         composable(Destinations.PAGER) {
             HorizontalPager(
@@ -37,25 +44,75 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
             ) { page ->
                 when (page) {
                     0 -> FeedScreen(
+                        isFeedActive = pagerState.currentPage == 0,
                         onMessageCreator = { creatorName -> 
                             navController.navigate("chat/${android.net.Uri.encode(creatorName)}") 
+                        },
+                        onNavigateToUserProfile = { userId ->
+                            navController.navigate("user_profile/${android.net.Uri.encode(userId)}")
+                        },
+                        onNavigateToLivestream = {
+                            navController.navigate(Destinations.LIVESTREAM)
+                        },
+                        onUploadVideo = {
+                            com.example.core.data.PendingUploadUriStore.set(null)
+                            navController.navigate(Destinations.UPLOAD_VIDEO)
+                        },
+                        onRecordVideo = {
+                            com.example.core.data.PendingUploadUriStore.set(null)
+                            navController.navigate("upload_video?record=true")
+                        },
+                        onUploadVideoWithUri = { uri ->
+                            com.example.core.data.PendingUploadUriStore.set(uri)
+                            navController.navigate("upload_video?uri=${Uri.encode(uri.toString())}")
                         }
                     )
-                    1 -> com.example.features.explore.ui.ExploreScreen()
-                    2 -> com.example.features.creator.ui.CreatorScreen(onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) })
-                    3 -> NotificationsScreen()
-                    4 -> ChatListScreen()
-                    5 -> com.example.features.profile.ui.ProfileScreen(
+                    1 -> ChatListScreen()
+                    2 -> WalletScreen()
+                    3 -> com.example.features.profile.ui.ProfileScreen(
                         onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
                         onNavigateToMarketplace = { navController.navigate(Destinations.MARKETPLACE) },
                         onNavigateToDao = { navController.navigate(Destinations.DAO) },
                         onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) },
                         onNavigateToJapXConnect = { navController.navigate(Destinations.JAPX_CONNECT) },
                         onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) },
-                        onMessage = { navController.navigate("chat/japcoinx") }
+                        onMessage = { navController.navigate("chat/japcoinx") },
+                        onUploadVideo = { navController.navigate(Destinations.UPLOAD_VIDEO) }
                     )
                 }
             }
+        }
+        composable(
+            route = Destinations.UPLOAD_VIDEO_ROUTE,
+            arguments = listOf(
+                navArgument("uri") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("record") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
+        ) { backStackEntry ->
+            val encodedUri = backStackEntry.arguments?.getString("uri")
+            val storeUri = androidx.compose.runtime.remember(backStackEntry) {
+                com.example.core.data.PendingUploadUriStore.consume()
+            }
+            val initialUri = storeUri ?: encodedUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            val startInRecorder = backStackEntry.arguments?.getBoolean("record") ?: false
+            com.example.features.creator.ui.JueUploadWizard(
+                initialVideoUri = initialUri,
+                startInRecorder = startInRecorder,
+                onBack = { navController.popBackStack() },
+                onUploadComplete = {
+                    navController.popBackStack(Destinations.PAGER, inclusive = false)
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(0)
+                    }
+                }
+            )
         }
         composable(Destinations.WALLET) {
             WalletScreen()

@@ -21,8 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.camera.core.ExperimentalGetImage
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -41,6 +42,7 @@ fun QRScannerDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(
@@ -63,6 +65,19 @@ fun QRScannerDialog(
         if (!hasPermission) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     if (hasPermission) {
@@ -99,6 +114,7 @@ fun QRScannerDialog(
     }
 }
 
+@androidx.annotation.OptIn(ExperimentalGetImage::class)
 @Composable
 fun CameraPreview(onScanResult: (String) -> Unit) {
     val context = LocalContext.current
@@ -106,15 +122,30 @@ fun CameraPreview(onScanResult: (String) -> Unit) {
     val cameraProviderFuture = remember { ProcessCameraProvider.getInstance(context) }
     
     var isScanned by remember { mutableStateOf(false) }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var boundPreview by remember { mutableStateOf<Preview?>(null) }
+    var boundAnalysis by remember { mutableStateOf<ImageAnalysis?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { boundAnalysis?.clearAnalyzer() }
+            runCatching { boundPreview?.surfaceProvider = null }
+            runCatching { boundProvider?.unbindAll() }
+            runCatching { analysisExecutor.shutdown() }
+        }
+    }
 
     AndroidView(
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+            }
             val executor = ContextCompat.getMainExecutor(ctx)
-            val analysisExecutor = Executors.newSingleThreadExecutor()
 
             cameraProviderFuture.addListener({
                 val cameraProvider = cameraProviderFuture.get()
+                boundProvider = cameraProvider
 
                 val preview = Preview.Builder().build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
@@ -155,7 +186,8 @@ fun CameraPreview(onScanResult: (String) -> Unit) {
                     }
                 }
 
-                val cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+                val hasBack = runCatching { cameraProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
+                val cameraSelector = if (hasBack) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
 
                 try {
                     cameraProvider.unbindAll()
@@ -165,6 +197,8 @@ fun CameraPreview(onScanResult: (String) -> Unit) {
                         preview,
                         imageAnalysis
                     )
+                    boundPreview = preview
+                    boundAnalysis = imageAnalysis
                 } catch (e: Exception) {
                     e.printStackTrace()
                 }

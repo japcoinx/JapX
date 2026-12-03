@@ -18,7 +18,11 @@ data class MessageEntity(
     val text: String,
     val isFromMe: Boolean,
     val timestamp: Long = System.currentTimeMillis(),
-    val status: String = "SENT"
+    val status: String = "SENT",
+    val tipAmount: Int = 0,
+    val isPrivateMedia: Boolean = false,
+    val mediaPrice: Int = 0,
+    val mediaUrl: String = ""
 )
 
 @Dao
@@ -36,9 +40,14 @@ interface ChatDao {
     suspend fun insertMessage(message: MessageEntity)
 }
 
-@Database(entities = [ChatSessionEntity::class, MessageEntity::class], version = 1, exportSchema = false)
+@Database(
+    entities = [ChatSessionEntity::class, MessageEntity::class, VideoEntity::class, VideoCommentEntity::class],
+    version = 5,
+    exportSchema = false
+)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
+    abstract fun videoDao(): VideoDao
 
     companion object {
         @Volatile
@@ -50,7 +59,9 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "chat_database"
-                ).build()
+                )
+                .fallbackToDestructiveMigration(true)
+                .build()
                 INSTANCE = instance
                 instance
             }
@@ -65,18 +76,23 @@ class ChatRepository(private val chatDao: ChatDao) {
         return chatDao.getMessagesForContact(contactName)
     }
 
-    suspend fun sendMessage(contactName: String, text: String, isFromMe: Boolean) {
+    suspend fun sendMessage(contactName: String, text: String, isFromMe: Boolean, tipAmount: Int = 0, isPrivateMedia: Boolean = false, mediaPrice: Int = 0, mediaUrl: String = "") {
         val msg = MessageEntity(
             contactName = contactName,
             text = text,
             isFromMe = isFromMe,
-            status = if(isFromMe) "SENT" else "DELIVERED"
+            status = if(isFromMe) "SENT" else "DELIVERED",
+            tipAmount = tipAmount,
+            isPrivateMedia = isPrivateMedia,
+            mediaPrice = mediaPrice,
+            mediaUrl = mediaUrl
         )
         chatDao.insertMessage(msg)
         
+        val lastMsg = if (tipAmount > 0) "Sent $tipAmount \$JAP" else if (isPrivateMedia) "\uD83D\uDD12 Locked Media" else text
         val session = ChatSessionEntity(
             contactName = contactName,
-            lastMessage = text,
+            lastMessage = lastMsg,
             timestamp = System.currentTimeMillis()
         )
         chatDao.insertSession(session)

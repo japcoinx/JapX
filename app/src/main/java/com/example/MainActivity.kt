@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Badge
@@ -55,9 +56,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
+import com.example.core.ai.configureAppCheck
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         com.example.core.data.ThemeManager.init(this)
         setContent {
@@ -77,43 +81,30 @@ class MainActivity : ComponentActivity() {
 
 sealed class BottomNavItem(val page: Int, val icon: ImageVector, val label: String) {
     object Feed : BottomNavItem(0, Icons.Default.Home, "Home")
-    object Explore : BottomNavItem(1, Icons.Default.Search, "Explore")
-    object Creator : BottomNavItem(2, Icons.Default.AddCircle, "Create")
-    object Notifications : BottomNavItem(3, Icons.Default.Notifications, "Alerts")
-    object Chat : BottomNavItem(4, Icons.Default.MailOutline, "DM")
-    object Profile : BottomNavItem(5, Icons.Default.AccountCircle, "Profile")
+    object Messages : BottomNavItem(1, Icons.Default.MailOutline, "Messages")
+    object Wallet : BottomNavItem(2, Icons.Default.AccountBalanceWallet, "Wallet")
+    object Profile : BottomNavItem(3, Icons.Default.AccountCircle, "Profile")
 }
 
 @Composable
 fun MainScreen() {
     val navController = rememberNavController()
-    val pagerState = rememberPagerState(pageCount = { 6 })
+    val pagerState = rememberPagerState(pageCount = { 4 })
     val coroutineScope = rememberCoroutineScope()
     val items = listOf(
         BottomNavItem.Feed,
-        BottomNavItem.Explore,
-        BottomNavItem.Creator,
-        BottomNavItem.Notifications,
-        BottomNavItem.Chat,
+        BottomNavItem.Messages,
+        BottomNavItem.Wallet,
         BottomNavItem.Profile
     )
 
-    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-    ) { isGranted -> }
-    
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
     Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = Slate950,
         bottomBar = {
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route
-            if (currentRoute == Destinations.PAGER) {
+            if (currentRoute == null || currentRoute == Destinations.PAGER) {
                 NavigationBar(
                     containerColor = Slate950,
                     modifier = Modifier.border(width = 1.dp, color = Slate900)
@@ -122,25 +113,7 @@ fun MainScreen() {
                     items.forEach { item ->
                         NavigationBarItem(
                             icon = {
-                                if (item == BottomNavItem.Notifications) {
-                                    val notifications by NotificationManager.notifications.collectAsState()
-                                    val unreadCount = notifications.count { !it.isRead }
-                                    if (unreadCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(containerColor = com.example.ui.theme.Gold500) {
-                                                    Text("$unreadCount", color = com.example.ui.theme.Slate950)
-                                                }
-                                            }
-                                        ) {
-                                            Icon(item.icon, contentDescription = item.label)
-                                        }
-                                    } else {
-                                        Icon(item.icon, contentDescription = item.label)
-                                    }
-                                } else {
-                                    Icon(item.icon, contentDescription = item.label)
-                                }
+                                Icon(item.icon, contentDescription = item.label)
                             },
                             label = { Text(item.label) },
                             selected = currentPage == item.page,

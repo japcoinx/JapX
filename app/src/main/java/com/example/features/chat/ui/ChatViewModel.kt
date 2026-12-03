@@ -26,13 +26,19 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         )
     }
 
-    fun sendMessage(contactName: String, text: String, isFromMe: Boolean = true) {
+    fun sendMessage(contactName: String, text: String, isFromMe: Boolean = true, tipAmount: Int = 0, isPrivateMedia: Boolean = false, mediaPrice: Int = 0, mediaUrl: String = "") {
         viewModelScope.launch {
-            repository.sendMessage(contactName, text, isFromMe)
+            repository.sendMessage(contactName, text, isFromMe, tipAmount, isPrivateMedia, mediaPrice, mediaUrl)
             // Simulate reply
             if (isFromMe) {
                 kotlinx.coroutines.delay(1000)
-                repository.sendMessage(contactName, "Thanks for your DM! (Auto-reply)", false)
+                if (tipAmount > 0) {
+                    repository.sendMessage(contactName, "Wow! Thanks for the $tipAmount \$JAP tip! 😘", false)
+                } else if (isPrivateMedia) {
+                    repository.sendMessage(contactName, "Ooh, I'll unlock this soon... 😏", false)
+                } else {
+                    repository.sendMessage(contactName, "Thanks for your DM! (Auto-reply)", false)
+                }
             }
         }
     }

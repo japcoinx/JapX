@@ -2,8 +2,17 @@ package com.example.features.profile.ui
 
 
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.ui.platform.testTag
+import androidx.core.content.ContextCompat
 
 
 import kotlinx.coroutines.delay
@@ -107,6 +116,7 @@ import androidx.compose.material.icons.filled.Link
 
 
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 
 
 import androidx.compose.material.icons.filled.Delete
@@ -163,7 +173,8 @@ fun ProfileScreen(
     onNavigateToJapId: () -> Unit = {},
     onNavigateToJapXConnect: () -> Unit = {},
     onNavigateToLivestream: () -> Unit = {},
-    onMessage: () -> Unit = {}
+    onMessage: () -> Unit = {},
+    onUploadVideo: () -> Unit = {}
 ) {
     var isFollowing by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -214,6 +225,15 @@ fun ProfileScreen(
 
     val themeMode = com.example.ui.theme.LocalThemeMode.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val videoRepository = remember(context) {
+        com.example.core.data.VideoRepository(com.example.core.data.AppDatabase.getDatabase(context).videoDao())
+    }
+    val allProfileVideos by videoRepository.allVideos.collectAsState(initial = emptyList())
+    var selectedVideoToPlay by remember { mutableStateOf<com.example.services.video.VideoModel?>(null) }
+
+    LaunchedEffect(Unit) {
+        videoRepository.ensureSeeded()
+    }
 
     Scaffold(
         topBar = {
@@ -235,6 +255,9 @@ fun ProfileScreen(
                     titleContentColor = Slate100
                 ),
                 actions = {
+                    IconButton(onClick = onUploadVideo) {
+                        Icon(Icons.Default.Videocam, contentDescription = "Upload Short Video", tint = Gold400)
+                    }
                     IconButton(onClick = { showSettingsSheet = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Slate100)
                     }
@@ -448,13 +471,43 @@ fun ProfileScreen(
             }
             
             if (selectedTab == 0) {
-                // Video Grid
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    items(videoThumbnails) { thumbnailUrl ->
-                        VideoThumbnail(url = thumbnailUrl)
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${allProfileVideos.size} Short Videos",
+                            color = Slate300,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Button(
+                            onClick = onUploadVideo,
+                            colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(36.dp)
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Upload Short", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(allProfileVideos, key = { it.id }) { video ->
+                            ProfileVideoGridItem(
+                                video = video,
+                                onClick = { selectedVideoToPlay = video }
+                            )
+                        }
                     }
                 }
             } else {
@@ -474,6 +527,23 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+
+    if (selectedVideoToPlay != null) {
+        val playVideo = selectedVideoToPlay!!
+        val scope = rememberCoroutineScope()
+        ProfileVideoPlayerDialog(
+            video = playVideo,
+            onDelete = if (playVideo.isUserUploaded) {
+                {
+                    scope.launch {
+                        videoRepository.deleteVideo(playVideo.id)
+                        selectedVideoToPlay = null
+                    }
+                }
+            } else null,
+            onDismiss = { selectedVideoToPlay = null }
+        )
     }
 
     if (showEditProfileDialog) {
@@ -531,13 +601,58 @@ fun EditProfileDialog(
     var bio by remember { mutableStateOf(initialBio) }
     var picture by remember { mutableStateOf(initialProfilePicture) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.GetContent()
-    ) { uri: android.net.Uri? ->
+    val coroutineScope = rememberCoroutineScope()
+    var pendingAvatarCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    val handleAvatarUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
-            picture = uri.toString()
+            coroutineScope.launch {
+                val persisted = com.example.core.data.MediaAccessHelper.persistMediaUriToInternal(context, uri)
+                picture = persisted ?: uri.toString()
+            }
         }
     }
+
+    val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+        onResult = handleAvatarUri
+    )
+    val googlePhotosImageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = com.example.core.data.PickGooglePhotosContract("image/*"),
+        onResult = handleAvatarUri
+    )
+    val galleryImageLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = com.example.core.data.PickGalleryMediaContract("image/*"),
+        onResult = handleAvatarUri
+    )
+    val takeAvatarPhotoLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.TakePicture(),
+        onResult = { success ->
+            val target = pendingAvatarCameraUri
+            if (success && target != null) {
+                handleAvatarUri(target)
+            }
+        }
+    )
+    val launchAvatarCamera: () -> Unit = {
+        runCatching {
+            val uri = com.example.core.data.MediaAccessHelper.createTempCameraPhotoUri(context)
+            pendingAvatarCameraUri = uri
+            takeAvatarPhotoLauncher.launch(uri)
+        }.onFailure {
+            Toast.makeText(context, "Unable to open device camera", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val avatarCameraPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+        onResult = { granted ->
+            if (granted) {
+                launchAvatarCamera()
+            } else {
+                Toast.makeText(context, "Camera permission required to take photo", Toast.LENGTH_SHORT).show()
+            }
+        }
+    )
     var accountType by remember { mutableStateOf(initialAccountType) }
     var bioLinks by remember { mutableStateOf(initialBioLinks) }
     
@@ -634,14 +749,88 @@ fun EditProfileDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
-                    onClick = { imagePickerLauncher.launch("image/*") },
-                    colors = ButtonDefaults.buttonColors(containerColor = Slate800, contentColor = Gold500),
-                    modifier = Modifier.fillMaxWidth()
+                Text("Avatar Source", color = Slate300, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Upload, contentDescription = "Upload Picture", modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Upload Avatar (PNG/JPEG)")
+                    Button(
+                        onClick = {
+                            val hasCam = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasCam) {
+                                launchAvatarCamera()
+                            } else {
+                                avatarCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Slate800, contentColor = Gold500),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("profile_avatar_camera_button")
+                    ) {
+                        Icon(Icons.Default.CameraAlt, contentDescription = "Camera", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Camera", fontSize = 11.sp, maxLines = 1)
+                    }
+                    Button(
+                        onClick = {
+                            try {
+                                if (com.example.core.data.MediaAccessHelper.isGooglePhotosInstalled(context)) {
+                                    googlePhotosImageLauncher.launch(Unit)
+                                } else {
+                                    imagePickerLauncher.launch(
+                                        androidx.activity.result.PickVisualMediaRequest(
+                                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                        )
+                                    )
+                                }
+                            } catch (_: Exception) {
+                                imagePickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Slate800, contentColor = Gold500),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("profile_avatar_google_photos_button")
+                    ) {
+                        Icon(Icons.Default.PhotoLibrary, contentDescription = "Google Photos", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Photos", fontSize = 11.sp, maxLines = 1)
+                    }
+                    Button(
+                        onClick = {
+                            try {
+                                galleryImageLauncher.launch(Unit)
+                            } catch (_: Exception) {
+                                imagePickerLauncher.launch(
+                                    androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                                    )
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Slate800, contentColor = Gold500),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("profile_avatar_gallery_button")
+                    ) {
+                        Icon(Icons.Default.FolderOpen, contentDescription = "Gallery", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Gallery", fontSize = 11.sp, maxLines = 1)
+                    }
                 }
                 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -738,6 +927,160 @@ fun ProfileStat(count: String, label: String) {
     }
 }
 
+
+@Composable
+fun ProfileVideoGridItem(
+    video: com.example.services.video.VideoModel,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .aspectRatio(3f / 4f)
+            .padding(1.dp)
+            .background(Slate800)
+            .clickable(onClick = onClick)
+    ) {
+        val fallbackRes = when (video.topic.lowercase()) {
+            "crypto" -> com.example.R.drawable.img_short_crypto
+            "art" -> com.example.R.drawable.img_short_art
+            else -> com.example.R.drawable.img_short_tech
+        }
+        Image(
+            painter = painterResource(id = fallbackRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+        if (video.thumbnailUrl.isNotEmpty()) {
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.description,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        if (video.isUserUploaded) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .background(Gold500, RoundedCornerShape(4.dp))
+                    .padding(horizontal = 5.dp, vertical = 2.dp)
+            ) {
+                Text("YOURS", color = Slate950, fontSize = 8.sp, fontWeight = FontWeight.Black)
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = video.likes,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+fun ProfileVideoPlayerDialog(
+    video: com.example.services.video.VideoModel,
+    onDelete: (() -> Unit)? = null,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = true
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            val dialogFallbackRes = when (video.topic.lowercase()) {
+                "crypto" -> com.example.R.drawable.img_short_crypto
+                "art" -> com.example.R.drawable.img_short_art
+                else -> com.example.R.drawable.img_short_tech
+            }
+            com.example.ui.components.ShortVideoPlayer(
+                videoUrl = video.url,
+                isPlaying = true,
+                thumbnailUrl = video.thumbnailUrl,
+                fallbackDrawableRes = dialogFallbackRes,
+                volume = video.volume,
+                trimStartMs = video.trimStartMs,
+                trimEndMs = video.trimEndMs,
+                textOverlay = video.textOverlay,
+                repeatVideo = true,
+                showProgressBar = true,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                ) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.Close,
+                        contentDescription = "Close video",
+                        tint = Color.White
+                    )
+                }
+
+                if (onDelete != null) {
+                    IconButton(
+                        onClick = onDelete,
+                        modifier = Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete video",
+                            tint = Color(0xFFF87171)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(16.dp)
+            ) {
+                Text(video.authorName, color = Slate50, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(video.description, color = Slate200, fontSize = 13.sp)
+            }
+        }
+    }
+}
 
 @Composable
 fun VideoThumbnail(url: String) {

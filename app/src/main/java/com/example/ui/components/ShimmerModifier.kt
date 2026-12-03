@@ -29,17 +29,23 @@ fun Modifier.shimmerEffect(): Modifier = composed {
         label = "shimmer_offset"
     )
 
-    background(
-        brush = Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF1E293B), // Slate800
-                Color(0xFF334155), // Slate700
-                Color(0xFF1E293B)  // Slate800
-            ),
-            start = Offset(startOffsetX, 0f),
-            end = Offset(startOffsetX + size.width.toFloat(), size.height.toFloat())
-        )
-    ).onGloballyPositioned {
-        size = it.size
+    if (size.width == 0 || size.height == 0) {
+        background(Color(0xFF1E293B)).onGloballyPositioned {
+            size = it.size
+        }
+    } else {
+        background(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF1E293B), // Slate800
+                    Color(0xFF334155), // Slate700
+                    Color(0xFF1E293B)  // Slate800
+                ),
+                start = Offset(startOffsetX, 0f),
+                end = Offset(startOffsetX + size.width.toFloat(), size.height.toFloat())
+            )
+        ).onGloballyPositioned {
+            size = it.size
+        }
     }
 }

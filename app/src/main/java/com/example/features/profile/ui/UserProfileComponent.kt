@@ -218,6 +218,8 @@ fun UserProfileComponent(
             )
             Spacer(modifier = Modifier.height(8.dp))
             
+            var playingVideo by remember { mutableStateOf<VideoModel?>(null) }
+
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
@@ -226,15 +228,39 @@ fun UserProfileComponent(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 items(videos) { video ->
-                    AsyncImage(
-                        model = video.url, // Ideally a thumbnail URL, but using video URL for demo
-                        contentDescription = video.description,
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier
                             .aspectRatio(9f / 16f)
                             .background(Slate900)
-                    )
+                            .clickable { playingVideo = video }
+                    ) {
+                        if (video.thumbnailUrl.isNotEmpty()) {
+                            AsyncImage(
+                                model = video.thumbnailUrl,
+                                contentDescription = video.description,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Text(
+                            text = "▶ ${video.likes}",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .background(Color.Black.copy(alpha = 0.5f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                 }
+            }
+
+            if (playingVideo != null) {
+                ProfileVideoPlayerDialog(
+                    video = playingVideo!!,
+                    onDismiss = { playingVideo = null }
+                )
             }
         }
     }

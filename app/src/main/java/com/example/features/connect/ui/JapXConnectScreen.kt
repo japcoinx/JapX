@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,21 +54,8 @@ fun JapXConnectScreen(
     onBack: () -> Unit = {},
     onNavigateToChat: (String) -> Unit = {}
 ) {
-    var selectedPurpose by remember { mutableStateOf(ConnectPurpose.DATING) }
-    
-    val allProfiles = remember {
-        listOf(
-            ConnectProfile("1", "Alice", "Looking for collaboration on Web3 projects", listOf("Dev", "Web3"), "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500", ConnectPurpose.PROFESSIONAL),
-            ConnectProfile("2", "Bob", "Just moved to the city, let's grab coffee", listOf("Coffee", "Music"), "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=500", ConnectPurpose.FRIENDSHIPS),
-            ConnectProfile("3", "Charlie", "Filmmaker looking to shoot awesome shorts", listOf("Video", "Art"), "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500", ConnectPurpose.CREATORS),
-            ConnectProfile("4", "Diana", "Seeking meaningful connections", listOf("Travel", "Food"), "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500", ConnectPurpose.DATING),
-            ConnectProfile("5", "Eve", "Organizing a local meetup this weekend!", listOf("Events", "Local"), "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500", ConnectPurpose.LOCAL)
-        )
-    }
-    
-    val filteredProfiles = remember(selectedPurpose) {
-        allProfiles.filter { it.purpose == selectedPurpose }
-    }
+    var selectedTab by remember { mutableStateOf(0) }
+    val tabs = listOf("Explore", "Matches", "Requests")
 
     Scaffold(
         topBar = {
@@ -89,58 +77,114 @@ fun JapXConnectScreen(
         containerColor = Slate950
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            // Purpose Selector
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(ConnectPurpose.values()) { purpose ->
-                    FilterChip(
-                        selected = selectedPurpose == purpose,
-                        onClick = { selectedPurpose = purpose },
-                        label = { Text(purpose.label) },
-                        leadingIcon = {
-                            Icon(purpose.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Gold600,
-                            selectedLabelColor = Slate50,
-                            selectedLeadingIconColor = Slate50,
-                            containerColor = Slate800,
-                            labelColor = Slate300
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = selectedPurpose == purpose,
-                            borderColor = if (selectedPurpose == purpose) Gold600 else Slate700
+            TabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = Slate950,
+                contentColor = Gold400,
+                indicator = { tabPositions ->
+                    if (selectedTab < tabPositions.size) {
+                        TabRowDefaults.SecondaryIndicator(
+                            Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                            color = Gold400
                         )
+                    }
+                }
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    Tab(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        text = { Text(title, color = if (selectedTab == index) Gold400 else Slate400, fontWeight = FontWeight.Bold) }
                     )
                 }
             }
-            
-            // Profiles List
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                if (filteredProfiles.isEmpty()) {
-                    item {
-                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text("No profiles found for this category yet.", color = Slate400)
-                        }
+
+            when (selectedTab) {
+                0 -> ExploreSection(onNavigateToChat)
+                1 -> PlaceholderSection("Your Matches")
+                2 -> PlaceholderSection("Connection Requests")
+            }
+        }
+    }
+}
+
+@Composable
+fun ExploreSection(onNavigateToChat: (String) -> Unit) {
+    var selectedPurpose by remember { mutableStateOf(ConnectPurpose.DATING) }
+    
+    val allProfiles = remember {
+        listOf(
+            ConnectProfile("1", "Alice", "Looking for collaboration on Web3 projects", listOf("Dev", "Web3"), "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500", ConnectPurpose.PROFESSIONAL),
+            ConnectProfile("2", "Bob", "Just moved to the city, let's grab coffee", listOf("Coffee", "Music"), "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=500", ConnectPurpose.FRIENDSHIPS),
+            ConnectProfile("3", "Charlie", "Filmmaker looking to shoot awesome shorts", listOf("Video", "Art"), "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500", ConnectPurpose.CREATORS),
+            ConnectProfile("4", "Diana", "Seeking meaningful connections", listOf("Travel", "Food"), "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500", ConnectPurpose.DATING),
+            ConnectProfile("5", "Eve", "Organizing a local meetup this weekend!", listOf("Events", "Local"), "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500", ConnectPurpose.LOCAL)
+        )
+    }
+    
+    val filteredProfiles = remember(selectedPurpose) {
+        allProfiles.filter { it.purpose == selectedPurpose }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Purpose Selector
+        LazyRow(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(ConnectPurpose.values()) { purpose ->
+                FilterChip(
+                    selected = selectedPurpose == purpose,
+                    onClick = { selectedPurpose = purpose },
+                    label = { Text(purpose.label) },
+                    leadingIcon = {
+                        Icon(purpose.icon, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Gold600,
+                        selectedLabelColor = Slate50,
+                        selectedLeadingIconColor = Slate50,
+                        containerColor = Slate800,
+                        labelColor = Slate300
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = selectedPurpose == purpose,
+                        borderColor = if (selectedPurpose == purpose) Gold600 else Slate700
+                    )
+                )
+            }
+        }
+        
+        // Profiles List
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (filteredProfiles.isEmpty()) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        Text("No profiles found for this category yet.", color = Slate400)
                     }
-                } else {
-                    items(filteredProfiles) { profile ->
-                        ConnectProfileCard(
-                            profile = profile,
-                            onConnect = { onNavigateToChat(profile.name) }
-                        )
-                    }
+                }
+            } else {
+                items(filteredProfiles) { profile ->
+                    ConnectProfileCard(
+                        profile = profile,
+                        onConnect = { onNavigateToChat(profile.name) }
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+fun PlaceholderSection(title: String) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(title, color = Slate400, fontSize = 16.sp)
     }
 }
 
@@ -173,7 +217,7 @@ fun ConnectProfileCard(
                                 .background(Slate800, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text("#$tag", color = Gold400, fontSize = 12.sp)
+                            Text("#\$tag", color = Gold400, fontSize = 12.sp)
                         }
                     }
                 }

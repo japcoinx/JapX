@@ -17,7 +17,7 @@ object ThemeManager {
     fun init(context: Context) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val savedMode = prefs.getString(KEY_THEME_MODE, ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
-        _themeMode.value = ThemeMode.valueOf(savedMode)
+        _themeMode.value = runCatching { ThemeMode.valueOf(savedMode) }.getOrDefault(ThemeMode.SYSTEM)
     }
     
     fun setThemeMode(context: Context, mode: ThemeMode) {
