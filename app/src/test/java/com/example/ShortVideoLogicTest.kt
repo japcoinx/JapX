@@ -8,7 +8,14 @@ import com.example.core.data.VideoMetadata
 import com.example.core.data.VideoStorageHelper
 import com.example.core.data.formatCompactCount
 import com.example.core.data.toVideoModel
+import com.example.core.navigation.Destinations
+import com.example.features.mediastudio.VibelyVideoPublisher
 import com.example.services.video.VideoService
+import com.japx.media.camera.JapXCameraUiState
+import com.japx.media.camera.StudioFilterPreset
+import com.japx.media.camera.StudioResolutionPreset
+import com.japx.media.publishing.MediaPublishManager
+import com.japx.media.upload.UploadStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -137,5 +144,43 @@ class ShortVideoLogicTest {
         assertNotNull(VideoStorageHelper.validateVideoSelection(tooLongMeta, "video/mp4", "long.mp4"))
 
         assertNotNull(VideoStorageHelper.validateVideoSelection(validMeta, "image/png", "photo.png"))
+    }
+
+    @Test
+    fun `JapX Studio presets, upload stage states, and publish validation work accurately`() {
+        assertEquals(1080, StudioResolutionPreset.FHD_1080.shortSide)
+        assertEquals(720, StudioResolutionPreset.HD_720.shortSide)
+        assertEquals(6, StudioFilterPreset.entries.size)
+        assertEquals(1, StudioFilterPreset.GRAYSCALE.filterMode)
+        assertEquals(2, StudioFilterPreset.SEPIA.filterMode)
+        assertEquals(3, StudioFilterPreset.HIGH_CONTRAST.filterMode)
+        assertEquals(1.0f, JapXCameraUiState().filterIntensity, 0.001f)
+
+        assertTrue(UploadStage.TRIMMING.isActive)
+        assertTrue(UploadStage.UPLOADING.isActive)
+        assertFalse(UploadStage.TRIMMING.isTerminal)
+        assertTrue(UploadStage.PUBLISHED.isTerminal)
+        assertTrue(UploadStage.FAILED.isTerminal)
+        assertTrue(UploadStage.CANCELLED.isTerminal)
+
+        assertNotNull(MediaPublishManager.validateBeforePublish(null, copyrightAccepted = true))
+    }
+
+    @Test
+    fun `VibelyVideoPublisher validates credentials, title, 5 GiB limit, and Media Studio route`() {
+        assertEquals("media_studio", Destinations.MEDIA_STUDIO)
+        assertNotNull(VibelyVideoPublisher.validatePublishInputs("", "tok", "Title", 1024L))
+        assertNotNull(VibelyVideoPublisher.validatePublishInputs("https://api.example.com", "", "Title", 1024L))
+        assertNotNull(VibelyVideoPublisher.validatePublishInputs("https://api.example.com", "tok", "   ", 1024L))
+        assertNotNull(VibelyVideoPublisher.validatePublishInputs("https://api.example.com", "tok", "Title", 0L))
+        assertNotNull(
+            VibelyVideoPublisher.validatePublishInputs(
+                "https://api.example.com",
+                "tok",
+                "Title",
+                VibelyVideoPublisher.MAX_SINGLE_PUT_BYTES
+            )
+        )
+        assertNull(VibelyVideoPublisher.validatePublishInputs("https://api.example.com", "tok", "Title", 4096L))
     }
 }

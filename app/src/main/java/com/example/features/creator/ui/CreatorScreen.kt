@@ -19,14 +19,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.*
+import com.japx.media.editor.JapXStudioScreen
+import com.japx.media.publishing.MediaProcessingStatusCard
+import com.japx.media.publishing.MediaPublishManager
 
 @Composable
 fun CreatorScreen(
-    onNavigateToLivestream: () -> Unit = {}
+    onNavigateToLivestream: () -> Unit = {},
+    onNavigateToMediaStudio: () -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Dashboard", "Create Post", "Juno AI", "Community", "Moderation")
+    val tabs = listOf("Dashboard", "JapX Studio", "Juno AI", "Community", "Moderation")
 
     Scaffold(
         containerColor = Slate950,
@@ -81,8 +87,11 @@ fun CreatorScreen(
     ) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues)) {
             when (selectedTab) {
-                0 -> DashboardTab()
-                1 -> CreatePostTab()
+                0 -> DashboardTab(onOpenStudio = { selectedTab = 1 })
+                1 -> CreatePostTab(
+                    onOpenMediaStudio = onNavigateToMediaStudio,
+                    onPublished = { selectedTab = 0 }
+                )
                 2 -> JunoAITab()
                 3 -> CommunityTab()
                 4 -> ModerationTab()
@@ -92,7 +101,11 @@ fun CreatorScreen(
 }
 
 @Composable
-fun DashboardTab() {
+fun DashboardTab(
+    onOpenStudio: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val activeStatus by MediaPublishManager.activeStatus.collectAsStateWithLifecycle(initialValue = null)
     var showBoostDialog by remember { mutableStateOf(false) }
     var selectedPostToBoost by remember { mutableStateOf("") }
     LazyColumn(
@@ -100,6 +113,50 @@ fun DashboardTab() {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item { Spacer(modifier = Modifier.height(16.dp)) }
+
+        activeStatus?.let { status ->
+            item {
+                MediaProcessingStatusCard(
+                    status = status,
+                    onCancel = { MediaPublishManager.cancel(status.taskId) },
+                    onRetry = { MediaPublishManager.retry(context, status.taskId) }
+                )
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Slate900),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Gold500.copy(alpha = 0.45f)),
+                modifier = Modifier.clickable(onClick = onOpenStudio)
+            ) {
+                Row(
+                    modifier = Modifier.padding(18.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Gold500.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.VideoCall, contentDescription = null, tint = Gold400)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("JapX Studio", color = Slate50, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Record HD, trim clips, pick cover & publish", color = Slate400, fontSize = 12.sp)
+                        }
+                    }
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Open JapX Studio", tint = Gold400)
+                }
+            }
+        }
+
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Slate900),
@@ -190,8 +247,15 @@ fun AnalyticsCard(title: String, value: String, icon: androidx.compose.ui.graphi
 }
 
 @Composable
-fun CreatePostTab() {
-    JueUploadWizard(modifier = Modifier.fillMaxSize())
+fun CreatePostTab(
+    onOpenMediaStudio: () -> Unit = {},
+    onPublished: () -> Unit = {}
+) {
+    JapXStudioScreen(
+        modifier = Modifier.fillMaxSize(),
+        onOpenMediaStudioV2 = onOpenMediaStudio,
+        onUploadComplete = onPublished
+    )
 }
 
 @Composable

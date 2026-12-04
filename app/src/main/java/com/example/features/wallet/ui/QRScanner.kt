@@ -139,7 +139,7 @@ fun CameraPreview(onScanResult: (String) -> Unit) {
     AndroidView(
         factory = { ctx ->
             val previewView = PreviewView(ctx).apply {
-                implementationMode = PreviewView.ImplementationMode.PERFORMANCE
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             }
             val executor = ContextCompat.getMainExecutor(ctx)
 

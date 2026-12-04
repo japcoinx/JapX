@@ -21,6 +21,10 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val vibelyApiBaseUrl = (project.findProperty("VIBELY_API_BASE_URL") as? String)
+      ?: System.getenv("VIBELY_API_BASE_URL")
+      ?: ""
+    buildConfigField("String", "VIBELY_API_BASE_URL", "\"$vibelyApiBaseUrl\"")
   }
 
   signingConfigs {
@@ -84,7 +88,7 @@ dependencies {
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
-  // implementation(libs.androidx.camera.video)
+  implementation(libs.androidx.camera.video)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -113,7 +117,7 @@ dependencies {
   implementation(libs.media3.exoplayer)
   implementation(libs.media3.ui)
   // implementation(libs.moshi.kotlin)
-  // implementation(libs.okhttp)
+  implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   

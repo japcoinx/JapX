@@ -23,6 +23,7 @@ object Destinations {
     const val PAGER = "pager"
     const val UPLOAD_VIDEO = "upload_video"
     const val UPLOAD_VIDEO_ROUTE = "upload_video?uri={uri}&record={record}"
+    const val MEDIA_STUDIO = "media_studio"
     const val WALLET = "wallet"
     const val MARKETPLACE = "marketplace"
     const val DAO = "dao"
@@ -106,11 +107,24 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                 initialVideoUri = initialUri,
                 startInRecorder = startInRecorder,
                 onBack = { navController.popBackStack() },
+                onOpenMediaStudioV2 = { navController.navigate(Destinations.MEDIA_STUDIO) },
                 onUploadComplete = {
                     navController.popBackStack(Destinations.PAGER, inclusive = false)
                     coroutineScope.launch {
                         pagerState.animateScrollToPage(0)
                     }
+                }
+            )
+        }
+        composable(Destinations.MEDIA_STUDIO) {
+            com.example.features.mediastudio.JapXMediaStudioScreen(
+                onBack = { navController.popBackStack() },
+                onEditVideo = { uri ->
+                    com.example.core.data.PendingUploadUriStore.set(uri)
+                    navController.navigate("upload_video?uri=${Uri.encode(uri.toString())}")
+                },
+                onPublishedSuccess = {
+                    navController.popBackStack(Destinations.PAGER, inclusive = false)
                 }
             )
         }

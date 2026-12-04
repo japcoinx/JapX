@@ -81,6 +81,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
@@ -118,7 +119,7 @@ fun ShortVideoPlayer(
     textOverlay: String = "",
     repeatVideo: Boolean = true,
     resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
-    useTextureView: Boolean = false,
+    useTextureView: Boolean = true,
     showProgressBar: Boolean = true,
     enableTapToPause: Boolean = true,
     onPlaybackActiveChanged: ((Boolean) -> Unit)? = null,
@@ -228,7 +229,10 @@ fun ShortVideoPlayer(
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
-        ExoPlayer.Builder(context)
+        val renderersFactory = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+
+        ExoPlayer.Builder(context, renderersFactory)
             .setTrackSelector(trackSelector)
             .setLoadControl(loadControl)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
@@ -320,6 +324,7 @@ fun ShortVideoPlayer(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             exoPlayer.removeListener(listener)
+            runCatching { exoPlayer.clearVideoSurface() }
             exoPlayer.release()
         }
     }
