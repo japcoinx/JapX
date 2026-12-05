@@ -25,6 +25,7 @@ android {
       ?: System.getenv("VIBELY_API_BASE_URL")
       ?: ""
     buildConfigField("String", "VIBELY_API_BASE_URL", "\"$vibelyApiBaseUrl\"")
+    buildConfigField("String", "TURNKEY_ORGANIZATION_ID", "\"6dd9f69d-a22e-47cc-b521-a80456520b08\"")
   }
 
   signingConfigs {
@@ -124,6 +125,8 @@ dependencies {
   implementation(libs.vico.compose)
   implementation(libs.vico.compose.m3)
   implementation(libs.vico.core)
+  implementation(libs.turnkey.sdk.kotlin)
+  implementation(libs.zxing.core)
   
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
