@@ -50,6 +50,9 @@ data class VideoEntity(
     val volume: Float = 1f,
     val textOverlay: String = "",
     val isUserUploaded: Boolean = false,
+    val publicId: String? = null,
+    val syncStatus: String = "PUBLISHED",
+    val cloudVideoUrl: String = "",
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -96,6 +99,9 @@ interface VideoDao {
 
     @Query("UPDATE short_videos SET commentsCount = commentsCount + 1 WHERE id = :videoId")
     suspend fun incrementCommentsCount(videoId: String)
+
+    @Query("UPDATE short_videos SET publicId = :publicId, syncStatus = :syncStatus, cloudVideoUrl = :cloudVideoUrl WHERE id = :videoId")
+    suspend fun updateCloudSync(videoId: String, publicId: String?, syncStatus: String, cloudVideoUrl: String)
 
     @Query("DELETE FROM short_videos WHERE id = :videoId")
     suspend fun deleteVideo(videoId: String)
@@ -679,7 +685,10 @@ class VideoRepository(private val videoDao: VideoDao) {
         volume: Float = 1f,
         textOverlay: String = "",
         sourceWidthPx: Int = 0,
-        sourceHeightPx: Int = 0
+        sourceHeightPx: Int = 0,
+        publicId: String? = null,
+        syncStatus: String = "LOCAL_DRAFT",
+        cloudVideoUrl: String = ""
     ): VideoModel {
         val entity = VideoEntity(
             id = "user_${UUID.randomUUID()}",
@@ -704,10 +713,22 @@ class VideoRepository(private val videoDao: VideoDao) {
             volume = volume,
             textOverlay = textOverlay,
             isUserUploaded = true,
+            publicId = publicId,
+            syncStatus = syncStatus,
+            cloudVideoUrl = cloudVideoUrl,
             createdAt = System.currentTimeMillis()
         )
         videoDao.insertVideo(entity)
         return entity.toVideoModel()
+    }
+
+    suspend fun markVideoSynced(videoId: String, publicId: String?, cloudVideoUrl: String) {
+        videoDao.updateCloudSync(
+            videoId = videoId,
+            publicId = publicId,
+            syncStatus = "PUBLISHED",
+            cloudVideoUrl = cloudVideoUrl
+        )
     }
 
     suspend fun toggleLike(videoId: String) {
@@ -794,5 +815,7 @@ fun VideoEntity.toVideoModel(): VideoModel = VideoModel(
     trimEndMs = trimEndMs,
     volume = volume,
     textOverlay = textOverlay,
-    isUserUploaded = isUserUploaded
+    isUserUploaded = isUserUploaded,
+    publicId = publicId,
+    syncStatus = syncStatus
 )

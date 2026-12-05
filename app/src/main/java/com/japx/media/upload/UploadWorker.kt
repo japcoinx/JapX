@@ -191,16 +191,59 @@ object UploadWorker {
                 }
             }
 
-            UploadRepository.updateTask(taskId) {
-                it.copy(
-                    stage = UploadStage.PROCESSING,
-                    progress = 94f,
-                    statusDetail = "Publishing to JapX Feed..."
-                )
-            }
-
             val finalWidth = savedInfo.widthPx.takeIf { it > 0 } ?: request.widthPx
             val finalHeight = savedInfo.heightPx.takeIf { it > 0 } ?: request.heightPx
+            val signedIn = com.example.core.network.JapXCloudSessionStore.isSignedIn()
+
+            var publishedPublicId: String? = null
+            var publishedCloudUrl = ""
+            var finalSyncStatus = "LOCAL_DRAFT"
+
+            if (signedIn) {
+                val thumbFile = thumbnailUri.takeIf { it.isNotBlank() }?.let { path ->
+                    Uri.parse(path).path?.let(::File)
+                }
+                val durationSecs = (savedInfo.durationMs / 1000L).toInt().coerceAtLeast(1)
+                val publisher = com.example.features.mediastudio.VibelyVideoPublisher(
+                    context = context,
+                    apiBaseUrl = com.example.core.network.JapXCloudSessionStore.currentBaseUrl(),
+                    accessToken = { com.example.core.network.JapXCloudSessionStore.currentToken() }
+                )
+                val cloudResult = publisher.publishVideoFile(
+                    videoFile = destVideoFile,
+                    mimeType = "video/mp4",
+                    thumbnailFile = thumbFile,
+                    title = request.caption.take(120).ifBlank { "JapX Short #${request.topic}" },
+                    description = request.caption,
+                    topic = request.topic,
+                    durationSecondsOverride = durationSecs
+                ) { pct ->
+                    val mapped = 82f + (pct * 0.16f)
+                    val detail = if (pct >= 88) {
+                        "Verifying JapX Cloud processing..."
+                    } else {
+                        "Uploading to JapX AWS Storage ($pct%)..."
+                    }
+                    UploadRepository.updateTask(taskId) {
+                        it.copy(
+                            stage = if (pct >= 88) UploadStage.PROCESSING else UploadStage.UPLOADING,
+                            progress = mapped.coerceIn(82f, 98f),
+                            statusDetail = detail
+                        )
+                    }
+                }
+                publishedPublicId = cloudResult.publicId
+                publishedCloudUrl = cloudResult.playbackUrl
+                finalSyncStatus = cloudResult.processingStatus
+            } else {
+                UploadRepository.updateTask(taskId) {
+                    it.copy(
+                        stage = UploadStage.PROCESSING,
+                        progress = 94f,
+                        statusDetail = "Saving offline draft locally..."
+                    )
+                }
+            }
 
             val publishedVideo = UploadRepository.publishToFeedDatabase(
                 context = context,
@@ -210,14 +253,23 @@ object UploadWorker {
                 finalTrimStartMs = finalTrimStartMs,
                 finalTrimEndMs = finalTrimEndMs,
                 widthPx = finalWidth,
-                heightPx = finalHeight
+                heightPx = finalHeight,
+                publicId = publishedPublicId,
+                syncStatus = finalSyncStatus,
+                cloudVideoUrl = publishedCloudUrl
             )
 
             UploadRepository.updateTask(taskId) {
                 it.copy(
                     stage = UploadStage.PUBLISHED,
                     progress = 100f,
-                    statusDetail = "Published live to JapX Feed!",
+                    statusDetail = if (signedIn && !publishedPublicId.isNullOrBlank()) {
+                        "Published live on JapX Cloud (ID: $publishedPublicId)"
+                    } else if (signedIn) {
+                        "Published live on JapX Cloud!"
+                    } else {
+                        "Saved as Offline Draft (Sign in to sync to JapX Cloud)"
+                    },
                     persistedVideoUri = savedUri.toString(),
                     persistedThumbnailUri = thumbnailUri,
                     publishedVideo = publishedVideo,

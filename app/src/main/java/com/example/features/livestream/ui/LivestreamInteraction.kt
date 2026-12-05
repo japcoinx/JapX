@@ -1,35 +1,84 @@
 package com.example.features.livestream.ui
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Stars
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.example.ui.theme.Emerald400
+import com.example.ui.theme.Gold400
+import com.example.ui.theme.Gold500
+import com.example.ui.theme.Gold600
+import com.example.ui.theme.Rose500
+import com.example.ui.theme.Rose600
+import com.example.ui.theme.Slate300
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
+import com.example.ui.theme.Slate950
 import kotlin.random.Random
 
 data class ChatMessage(
@@ -42,184 +91,275 @@ data class ChatMessage(
 
 data class FloatingHeart(
     val id: Long,
-    val xOffset: Float
+    val xOffset: Float,
+    val tint: Color = Rose500
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LivestreamInteractionOverlay(
     modifier: Modifier = Modifier,
+    messages: List<ChatMessage>,
+    onSendMessage: (String) -> Unit,
     onTipClick: () -> Unit,
     onCloseClick: () -> Unit,
-    earnedJap: Double
+    onLikeSent: () -> Unit = {},
+    isMuted: Boolean = false,
+    onToggleMute: () -> Unit = {},
+    earnedJap: Double,
+    heartCount: Int
 ) {
-    var messages by remember { 
-        mutableStateOf(listOf(
-            ChatMessage("1", "CryptoWhale", "Awesome stream!"),
-            ChatMessage("2", "JapFan99", "LFG 🚀"),
-            ChatMessage("3", "SatoshiNak", "Sent 5 JAP via Solana!", isSystem = true, color = Gold400)
-        )) 
-    }
-    
     var inputText by remember { mutableStateOf("") }
     var floatingHearts by remember { mutableStateOf(listOf<FloatingHeart>()) }
-    val coroutineScope = rememberCoroutineScope()
+    var nextHeartSeed by remember { mutableLongStateOf(1L) }
     val listState = rememberLazyListState()
-    
-    // Auto scroll to bottom
+
+    val quickReactions = remember { listOf("🔥 Hype", "🚀 To the Moon", "💎 Diamond", "👏 Bravo") }
+
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.size - 1)
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        // Floating Hearts Layer
-        floatingHearts.forEach { heart ->
-            AnimatedHeart(heart = heart, onAnimationEnd = { 
-                floatingHearts = floatingHearts.filter { it.id != heart.id }
-            })
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, Slate950.copy(alpha = 0.85f)),
+                    startY = 420f
+                )
+            )
+    ) {
+        // Floating Hearts anchored near the Heart button (BottomEnd)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 74.dp, bottom = 92.dp)
+        ) {
+            floatingHearts.forEach { heart ->
+                AnimatedHeart(
+                    heart = heart,
+                    onAnimationEnd = {
+                        floatingHearts = floatingHearts.filterNot { it.id == heart.id }
+                    }
+                )
+            }
         }
-        
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            // Livestream Rewards Tracker
+            // Verified Rewards & Engagement Pill
             Card(
-                modifier = Modifier.fillMaxWidth(0.75f).padding(bottom = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.78f)
+                    .padding(bottom = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = Slate900.copy(alpha = 0.85f)),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
+                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Stars, contentDescription = "Rewards", tint = Gold400, modifier = Modifier.size(16.dp))
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Default.Stars,
+                            contentDescription = "Verified Solana Tips",
+                            tint = Gold400,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Rewards Tracker (Solana)", color = Slate300, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Column {
+                            Text("Verified Tips", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Text(
+                                "${String.format("%.2f", earnedJap)} JAP",
+                                color = Gold400,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 17.sp
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${String.format("%.1f", earnedJap)} JAP", color = Gold400, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Surface(
+                        color = Rose600.copy(alpha = 0.25f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null, tint = Rose500, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("$heartCount", color = Slate50, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
 
-            // Chat List
-            Box(
+            // Live Chat Messages
+            LazyColumn(
+                state = listState,
                 modifier = Modifier
-                    .weight(1f, fill = false)
-                    .fillMaxWidth(0.75f)
+                    .fillMaxWidth(0.84f)
+                    .height(150.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxHeight(0.4f),
-                    contentPadding = PaddingValues(vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(messages) { msg ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
+                items(messages, key = { it.id }) { msg ->
+                    Surface(
+                        color = if (msg.isSystem) Gold600.copy(alpha = 0.18f) else Slate950.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                             Text(
                                 text = "${msg.username}: ",
-                                color = if (msg.isSystem) msg.color else Slate400,
-                                fontSize = 14.sp,
-                                fontWeight = if (msg.isSystem) FontWeight.Bold else FontWeight.SemiBold
+                                color = if (msg.isSystem) Gold400 else Emerald400,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = msg.message,
                                 color = if (msg.isSystem) msg.color else Slate50,
-                                fontSize = 14.sp,
-                                fontWeight = if (msg.isSystem) FontWeight.Bold else FontWeight.Normal
+                                fontSize = 13.sp,
+                                fontWeight = if (msg.isSystem) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
-            // Interaction Bar
+            // Quick interactive reaction bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                quickReactions.forEach { reaction ->
+                    Surface(
+                        color = Slate900.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, Slate800),
+                        modifier = Modifier.clickable { onSendMessage(reaction) }
+                    ) {
+                        Text(
+                            text = reaction,
+                            color = Slate50,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Interaction Controls Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Chat Input
                 TextField(
                     value = inputText,
                     onValueChange = { inputText = it },
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
-                        .clip(RoundedCornerShape(25.dp)),
-                    placeholder = { Text("Add comment...", color = Slate400, fontSize = 14.sp) },
+                        .clip(RoundedCornerShape(25.dp))
+                        .testTag("livestream_chat_input"),
+                    placeholder = { Text("Say something live...", color = Slate400, fontSize = 13.sp) },
+                    singleLine = true,
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Slate900.copy(alpha = 0.6f),
-                        unfocusedContainerColor = Slate900.copy(alpha = 0.6f),
+                        focusedContainerColor = Slate900.copy(alpha = 0.75f),
+                        unfocusedContainerColor = Slate900.copy(alpha = 0.75f),
                         focusedTextColor = Slate50,
                         unfocusedTextColor = Slate50,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent
                     ),
                     trailingIcon = {
-                        if (inputText.isNotEmpty()) {
+                        if (inputText.isNotBlank()) {
                             IconButton(
                                 onClick = {
-                                    messages = messages + ChatMessage(
-                                        id = System.currentTimeMillis().toString(),
-                                        username = "You",
-                                        message = inputText
-                                    )
+                                    onSendMessage(inputText.trim())
                                     inputText = ""
                                 },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .testTag("livestream_chat_send_button")
                             ) {
-                                Icon(Icons.Default.Send, contentDescription = "Send", tint = Gold400)
+                                Icon(Icons.Default.Send, contentDescription = "Send message", tint = Gold400)
                             }
                         }
                     }
                 )
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                // Tip Button
+                IconButton(
+                    onClick = onToggleMute,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(if (isMuted) Rose600 else Slate800.copy(alpha = 0.85f), CircleShape)
+                        .testTag("livestream_mic_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = if (isMuted) "Unmute microphone" else "Mute microphone",
+                        tint = Slate50
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 IconButton(
                     onClick = onTipClick,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .background(Gold600, CircleShape)
+                        .testTag("livestream_tip_button")
                 ) {
-                    Text("🎁", fontSize = 20.sp)
+                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send JAP tip", tint = Slate950)
                 }
 
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                // Like/Heart Button
                 IconButton(
                     onClick = {
+                        val palette = listOf(Rose500, Gold400, Emerald400, Color(0xFFEC4899))
+                        nextHeartSeed += 1L
                         floatingHearts = floatingHearts + FloatingHeart(
-                            id = System.currentTimeMillis(),
-                            xOffset = Random.nextInt(-50, 50).toFloat()
+                            id = System.currentTimeMillis() + nextHeartSeed,
+                            xOffset = Random.nextInt(-36, 36).toFloat(),
+                            tint = palette[(nextHeartSeed % palette.size).toInt()]
                         )
+                        onLikeSent()
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .background(Rose600, CircleShape)
+                        .testTag("livestream_like_button")
                 ) {
-                    Icon(Icons.Default.Favorite, contentDescription = "Like", tint = Slate50)
+                    Icon(Icons.Default.Favorite, contentDescription = "Send heart reaction", tint = Slate50)
                 }
-                
-                Spacer(modifier = Modifier.width(12.dp))
-                
-                // Close/Exit Button
+
+                Spacer(modifier = Modifier.width(8.dp))
+
                 IconButton(
                     onClick = onCloseClick,
                     modifier = Modifier
-                        .size(44.dp)
-                        .background(Slate800.copy(alpha = 0.8f), CircleShape)
+                        .size(48.dp)
+                        .background(Slate800.copy(alpha = 0.85f), CircleShape)
+                        .testTag("livestream_end_button")
                 ) {
-                    Text("✖", color = Slate50, fontSize = 18.sp)
+                    Icon(Icons.Default.Close, contentDescription = "End stream", tint = Slate50)
                 }
             }
         }
@@ -229,26 +369,30 @@ fun LivestreamInteractionOverlay(
 @Composable
 fun AnimatedHeart(heart: FloatingHeart, onAnimationEnd: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "heart_transition")
-    
-    // Animate Y position upwards
+    var triggered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(heart.id) {
+        triggered = true
+    }
+
     val yOffset by animateFloatAsState(
-        targetValue = -800f,
-        animationSpec = tween(durationMillis = 2000, easing = LinearOutSlowInEasing),
-        finishedListener = { onAnimationEnd() }
+        targetValue = if (triggered) -420f else 0f,
+        animationSpec = tween(durationMillis = 1600, easing = LinearOutSlowInEasing),
+        finishedListener = { onAnimationEnd() },
+        label = "heart_y"
     )
-    
-    // Animate Alpha fade out
+
     val alpha by animateFloatAsState(
-        targetValue = 0f,
-        animationSpec = tween(durationMillis = 2000, easing = FastOutLinearInEasing)
+        targetValue = if (triggered) 0f else 1f,
+        animationSpec = tween(durationMillis = 1600, easing = FastOutLinearInEasing),
+        label = "heart_alpha"
     )
-    
-    // Animate X wiggle
+
     val xWiggle by transition.animateFloat(
-        initialValue = -20f,
-        targetValue = 20f,
+        initialValue = -16f,
+        targetValue = 16f,
         animationSpec = infiniteRepeatable(
-            animation = tween(400, easing = LinearEasing),
+            animation = tween(350, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "heart_wiggle"
@@ -257,10 +401,10 @@ fun AnimatedHeart(heart: FloatingHeart, onAnimationEnd: () -> Unit) {
     Icon(
         imageVector = Icons.Default.Favorite,
         contentDescription = null,
-        tint = Color(0xFFF43F5E), // Rose500
+        tint = heart.tint,
         modifier = Modifier
             .offset { IntOffset((heart.xOffset + xWiggle).toInt(), yOffset.toInt()) }
             .alpha(alpha)
-            .size(36.dp)
+            .size(32.dp)
     )
 }

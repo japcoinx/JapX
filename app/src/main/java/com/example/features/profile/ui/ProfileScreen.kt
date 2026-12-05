@@ -240,11 +240,8 @@ fun ProfileScreen(
             TopAppBar(
                 title = { 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        coil.compose.AsyncImage(
-                            model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
-                            contentDescription = "JapX Logo",
-                            modifier = Modifier.height(28.dp),
-                            contentScale = ContentScale.Fit
+                        com.example.ui.components.JapXBrandLogo(
+                            modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("@japcoinx", fontWeight = FontWeight.Bold)
@@ -1441,6 +1438,82 @@ fun SettingsBottomSheet(
                         uncheckedTrackColor = Slate800
                     )
                 )
+            }
+
+            HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
+
+            val savedAwsUrl by com.example.core.network.JapXCloudSessionStore.apiBaseUrlFlow.collectAsState()
+            var awsUrlInput by remember(savedAwsUrl) { mutableStateOf(savedAwsUrl) }
+            var awsStatusMessage by remember { mutableStateOf<String?>(null) }
+            var awsTesting by remember { mutableStateOf(false) }
+            val awsScope = rememberCoroutineScope()
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("AWS Cloud Storage", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
+                Text(
+                    text = "Connect directly to your AWS server endpoint (region us-east-1). Custom domain api.japx.app can be added later.",
+                    fontSize = 12.sp,
+                    color = Slate400
+                )
+                OutlinedTextField(
+                    value = awsUrlInput,
+                    onValueChange = { awsUrlInput = it },
+                    label = { Text("AWS Endpoint URL") },
+                    placeholder = { Text("http://...elb.amazonaws.com", color = Slate500) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = Slate950,
+                        unfocusedContainerColor = Slate950,
+                        focusedBorderColor = Gold500,
+                        unfocusedBorderColor = Slate800,
+                        focusedTextColor = Slate50,
+                        unfocusedTextColor = Slate50
+                    )
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            awsScope.launch {
+                                awsTesting = true
+                                val res = com.example.core.network.JapXCloudApiClient.checkHealth(awsUrlInput)
+                                awsStatusMessage = res.fold(
+                                    onSuccess = { "AWS Cloud connected (${it.status})" },
+                                    onFailure = {
+                                        runCatching {
+                                            com.example.core.network.JapXCloudSessionStore.setApiBaseUrl(awsUrlInput)
+                                            "Saved URL (server check: ${it.message ?: "pending"})"
+                                        }.getOrElse { err -> err.message ?: "Invalid AWS URL" }
+                                    }
+                                )
+                                awsTesting = false
+                            }
+                        },
+                        enabled = !awsTesting && awsUrlInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950)
+                    ) {
+                        Text(if (awsTesting) "Connecting..." else "Connect AWS", fontWeight = FontWeight.Bold)
+                    }
+                    if (savedAwsUrl.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                com.example.core.network.JapXCloudSessionStore.setApiBaseUrl("")
+                                awsUrlInput = ""
+                                awsStatusMessage = "Switched to local offline mode"
+                            }
+                        ) {
+                            Text("Clear", color = Slate300)
+                        }
+                    }
+                }
+                if (awsStatusMessage != null) {
+                    Text(awsStatusMessage!!, fontSize = 12.sp, color = Gold400)
+                }
             }
             
             Spacer(modifier = Modifier.height(32.dp))

@@ -1,39 +1,105 @@
 package com.example.features.wallet.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.network.BlockchainNetwork
 import com.example.core.network.CrossChainBridge
-import com.example.ui.theme.*
+import com.example.core.network.OnChainTransactionItem
+import com.example.features.wallet.data.TurnkeyWalletManager
+import com.example.features.wallet.data.WalletUiState
+import com.example.ui.theme.Emerald400
+import com.example.ui.theme.Gold400
+import com.example.ui.theme.Gold500
+import com.example.ui.theme.Gold600
+import com.example.ui.theme.Rose400
+import com.example.ui.theme.Slate300
+import com.example.ui.theme.Slate400
+import com.example.ui.theme.Slate50
+import com.example.ui.theme.Slate500
+import com.example.ui.theme.Slate700
+import com.example.ui.theme.Slate800
+import com.example.ui.theme.Slate900
+import com.example.ui.theme.Slate950
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DepositBottomSheet(onDismiss: () -> Unit) {
+fun DepositBottomSheet(
+    walletState: WalletUiState,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedAsset by remember { mutableStateOf("JAP") }
-    var selectedNetwork by remember { mutableStateOf("Solana") }
-    
-    val dummyAddress = when (selectedNetwork) {
-        "Solana" -> "HN7cABqLq46Zs1Wig1ENy..."
-        "Polygon" -> "0x71C7656EC7ab88b098defB751B7401B5f6d8976F"
-        "Ethereum" -> "0x220866B1A2219f40e72f5c628B65D54268cA3A9D"
-        else -> "..."
+    var selectedNetwork by remember { mutableStateOf(BlockchainNetwork.SOLANA) }
+
+    val activeAddress = walletState.addressFor(selectedNetwork).orEmpty()
+    val qrBitmap = remember(activeAddress) {
+        if (activeAddress.isNotBlank()) QrCodeHelper.generateQrBitmap(activeAddress, 512) else null
     }
 
     ModalBottomSheet(
@@ -49,59 +115,112 @@ fun DepositBottomSheet(onDismiss: () -> Unit) {
                 .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Deposit Funds", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            Text("Select Asset", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
+            Text(
+                "Deposit to JapX Wallet",
+                color = Slate50,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Start)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Receive assets directly into your JapX Wallet.",
+                color = Slate400,
+                fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.Start)
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                "Select Network",
+                color = Slate300,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.Start)
+            )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssetChip("JAP", selectedAsset == "JAP") { selectedAsset = "JAP" }
-                AssetChip("USDT", selectedAsset == "USDT") { selectedAsset = "USDT" }
-                AssetChip("USDC", selectedAsset == "USDC") { selectedAsset = "USDC" }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                BlockchainNetwork.entries.forEach { net ->
+                    AssetChip(net.displayName, selectedNetwork == net) { selectedNetwork = net }
+                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            
-            Text("Select Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Start))
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssetChip("Solana", selectedNetwork == "Solana") { selectedNetwork = "Solana" }
-                AssetChip("Polygon", selectedNetwork == "Polygon") { selectedNetwork = "Polygon" }
-                AssetChip("Ethereum", selectedNetwork == "Ethereum") { selectedNetwork = "Ethereum" }
-            }
 
-            Spacer(modifier = Modifier.height(32.dp))
-            
             Box(
                 modifier = Modifier
-                    .size(200.dp)
+                    .size(204.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White),
+                    .background(Color.White)
+                    .padding(12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Default.QrCode,
-                    contentDescription = "QR Code",
-                    modifier = Modifier.size(180.dp),
-                    tint = Color.Black
-                )
+                if (qrBitmap != null) {
+                    Image(
+                        bitmap = qrBitmap,
+                        contentDescription = "${selectedNetwork.displayName} Deposit QR Code",
+                        modifier = Modifier.size(180.dp)
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.QrCode2,
+                            contentDescription = "No active wallet address",
+                            modifier = Modifier.size(64.dp),
+                            tint = Color.DarkGray
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Address unavailable", color = Color.DarkGray, fontSize = 12.sp)
+                    }
+                }
             }
-            
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            Text("Your $selectedNetwork Deposit Address", color = Slate400, fontSize = 14.sp)
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                "Your ${selectedNetwork.displayName} Address",
+                color = Slate400,
+                fontSize = 13.sp
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(Slate900)
-                    .padding(16.dp),
+                    .clickable(enabled = activeAddress.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(activeAddress))
+                        Toast.makeText(
+                            context,
+                            "${selectedNetwork.displayName} address copied",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .padding(14.dp)
+                    .testTag("deposit_copy_address_row"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(dummyAddress, color = Gold400, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.ContentCopy, contentDescription = "Copy", tint = Slate400, modifier = Modifier.size(20.dp).clickable { })
+                Text(
+                    text = activeAddress.ifBlank { "Sign in to provision address" },
+                    color = if (activeAddress.isNotBlank()) Gold400 else Slate500,
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Icon(
+                    Icons.Default.ContentCopy,
+                    contentDescription = "Copy Address",
+                    tint = Gold400,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
     }
@@ -109,15 +228,21 @@ fun DepositBottomSheet(onDismiss: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SwapBottomSheet(onDismiss: () -> Unit) {
+fun SwapBottomSheet(
+    walletState: WalletUiState,
+    onDismiss: () -> Unit
+) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var fromAsset by remember { mutableStateOf("JAP") }
-    var toAsset by remember { mutableStateOf("USDT") }
+    var selectedAsset by remember { mutableStateOf("SOL") }
     var fromNetwork by remember { mutableStateOf("Solana") }
-    var toNetwork by remember { mutableStateOf("Polygon") }
+    var toNetwork by remember { mutableStateOf("Solana") }
+    var targetAddress by remember {
+        mutableStateOf(walletState.addressFor(BlockchainNetwork.SOLANA).orEmpty())
+    }
     var amount by remember { mutableStateOf("") }
     var isProcessing by remember { mutableStateOf(false) }
-    var success by remember { mutableStateOf(false) }
+    var txHashResult by remember { mutableStateOf<String?>(null) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
     ModalBottomSheet(
@@ -132,7 +257,7 @@ fun SwapBottomSheet(onDismiss: () -> Unit) {
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
-            if (success) {
+            if (txHashResult != null) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -144,63 +269,108 @@ fun SwapBottomSheet(onDismiss: () -> Unit) {
                         modifier = Modifier.size(64.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("Swap Successful!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("Transfer Broadcast!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text("Swapped $amount $fromAsset to $toAsset across networks.", color = Emerald400, fontSize = 14.sp)
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Text(
+                        "Tx: ${txHashResult!!}",
+                        color = Emerald400,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
                     Button(
                         onClick = onDismiss,
-                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Slate800)
                     ) {
-                        Text("Done")
+                        Text("Done", color = Slate50)
                     }
                 }
             } else {
-                Text("Cross-Chain Swap & Bridge", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(24.dp))
-                
-                // From Section
-                Text("From", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("Transfer & Cross-Chain", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    "Send or transfer assets across supported networks.",
+                    color = Slate400,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text("From Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssetChip("JAP", fromAsset == "JAP") { fromAsset = "JAP" }
-                    AssetChip("USDT", fromAsset == "USDT") { fromAsset = "USDT" }
+                    BlockchainNetwork.entries.forEach { net ->
+                        AssetChip(net.displayName, fromNetwork == net.displayName) {
+                            fromNetwork = net.displayName
+                            selectedAsset = when (net) {
+                                BlockchainNetwork.SOLANA -> "SOL"
+                                BlockchainNetwork.POLYGON -> "USDC"
+                                BlockchainNetwork.ETHEREUM -> "ETH"
+                            }
+                            if (toNetwork == fromNetwork) {
+                                targetAddress = walletState.addressFor(net).orEmpty()
+                            }
+                        }
+                    }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text("Asset", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
+                val availableAssets = if (fromNetwork == "Solana") {
+                    listOf("SOL")
+                } else {
+                    listOf(if (fromNetwork == "Polygon") "POL" else "ETH", "USDC", "USDT")
+                }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssetChip("Solana", fromNetwork == "Solana") { fromNetwork = "Solana" }
-                    AssetChip("Polygon", fromNetwork == "Polygon") { fromNetwork = "Polygon" }
-                    AssetChip("Ethereum", fromNetwork == "Ethereum") { fromNetwork = "Ethereum" }
+                    availableAssets.forEach { asset ->
+                        AssetChip(asset, selectedAsset == asset) { selectedAsset = asset }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
+                Spacer(modifier = Modifier.height(12.dp))
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.SwapVert, contentDescription = "Swap", tint = Gold400, modifier = Modifier.size(32.dp))
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                
-                // To Section
-                Text("To", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssetChip("JAP", toAsset == "JAP") { toAsset = "JAP" }
-                    AssetChip("USDT", toAsset == "USDT") { toAsset = "USDT" }
+                    Icon(Icons.Default.SwapVert, contentDescription = null, tint = Gold400, modifier = Modifier.size(26.dp))
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+
+                Text("To Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AssetChip("Solana", toNetwork == "Solana") { toNetwork = "Solana" }
-                    AssetChip("Polygon", toNetwork == "Polygon") { toNetwork = "Polygon" }
-                    AssetChip("Ethereum", toNetwork == "Ethereum") { toNetwork = "Ethereum" }
+                    BlockchainNetwork.entries.forEach { net ->
+                        AssetChip(net.displayName, toNetwork == net.displayName) {
+                            toNetwork = net.displayName
+                            targetAddress = walletState.addressFor(net).orEmpty()
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                OutlinedTextField(
+                    value = targetAddress,
+                    onValueChange = { targetAddress = it },
+                    label = { Text("Destination Address", color = Slate400) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Slate50,
+                        unfocusedTextColor = Slate50,
+                        focusedBorderColor = Gold500,
+                        unfocusedBorderColor = Slate700,
+                        focusedContainerColor = Slate900,
+                        unfocusedContainerColor = Slate900
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedTextField(
                     value = amount,
-                    onValueChange = { amount = it.filter { char -> char.isDigit() || char == '.' } },
+                    onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' } },
                     placeholder = { Text("Amount", color = Slate500) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -213,42 +383,332 @@ fun SwapBottomSheet(onDismiss: () -> Unit) {
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { Text(fromAsset, color = Gold400, modifier = Modifier.padding(end = 16.dp), fontWeight = FontWeight.Bold) }
+                    trailingIcon = {
+                        Text(
+                            selectedAsset,
+                            color = Gold400,
+                            modifier = Modifier.padding(end = 16.dp),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 )
 
-                Spacer(modifier = Modifier.height(32.dp))
+                if (errorMsg != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(errorMsg!!, color = Rose400, fontSize = 12.sp)
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 Button(
                     onClick = {
-                        if (amount.isNotEmpty()) {
+                        val parsed = amount.toDoubleOrNull() ?: 0.0
+                        if (parsed > 0.0) {
                             coroutineScope.launch {
                                 isProcessing = true
+                                errorMsg = null
                                 val result = CrossChainBridge.bridgeAsset(
-                                    asset = fromAsset,
-                                    amount = amount.toDoubleOrNull() ?: 0.0,
+                                    asset = selectedAsset,
+                                    amount = parsed,
                                     fromNetwork = fromNetwork,
                                     toNetwork = toNetwork,
-                                    targetAddress = "dummy_address"
+                                    targetAddress = targetAddress
                                 )
                                 isProcessing = false
-                                if (result.isSuccess) {
-                                    success = true
+                                result.onSuccess { hash ->
+                                    txHashResult = hash
+                                }.onFailure { err ->
+                                    errorMsg = err.localizedMessage ?: "Transfer failed."
                                 }
                             }
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Gold600),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold600, contentColor = Slate950),
                     shape = RoundedCornerShape(12.dp),
-                    enabled = !isProcessing && amount.isNotEmpty()
+                    enabled = !isProcessing && (amount.toDoubleOrNull() ?: 0.0) > 0.0
                 ) {
                     if (isProcessing) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Slate50, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Slate950, strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text("Bridging Assets...", color = Slate50, fontWeight = FontWeight.Medium)
+                        Text("Signing & Broadcasting…", fontWeight = FontWeight.Medium)
                     } else {
-                        Text("Confirm Swap & Bridge", color = Slate50, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Sign & Execute", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HistoryBottomSheet(
+    transactions: List<OnChainTransactionItem>,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Slate950,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate700) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.History, contentDescription = null, tint = Gold400)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("On-Chain Activity", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "Refresh",
+                    color = Gold400,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { onRefresh() }
+                )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (transactions.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Slate900),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "No transactions found for this wallet yet.",
+                        color = Slate400,
+                        fontSize = 13.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(transactions, key = { it.signatureOrHash }) { item ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Slate900),
+                            border = BorderStroke(1.dp, Slate800),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            item.network.displayName,
+                                            color = Gold400,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            color = if (item.status == "Failed") Rose400.copy(alpha = 0.2f) else Emerald400.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                item.status,
+                                                color = if (item.status == "Failed") Rose400 else Emerald400,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        item.signatureOrHash,
+                                        color = Slate50,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val timeStr = item.timestampSeconds?.let {
+                                        dateFmt.format(Date(it * 1000L))
+                                    } ?: "Pending confirmation"
+                                    Text("${item.summary} • $timeStr", color = Slate400, fontSize = 11.sp)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(item.explorerUrl))
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = "View on Explorer",
+                                        tint = Gold400
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SignMessageBottomSheet(
+    walletState: WalletUiState,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val coroutineScope = rememberCoroutineScope()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedNetwork by remember { mutableStateOf(BlockchainNetwork.SOLANA) }
+    var message by remember { mutableStateOf("JapX Wallet Ownership Proof") }
+    var isSigning by remember { mutableStateOf(false) }
+    var signatureHex by remember { mutableStateOf<String?>(null) }
+    var signError by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Slate950,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate700) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Draw, contentDescription = null, tint = Gold400)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Sign Ownership Message", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                "Verify ownership of your JapX Wallet without sharing private keys.",
+                color = Slate400,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AssetChip("Solana", selectedNetwork == BlockchainNetwork.SOLANA) {
+                    selectedNetwork = BlockchainNetwork.SOLANA
+                }
+                AssetChip("Ethereum / Polygon", selectedNetwork != BlockchainNetwork.SOLANA) {
+                    selectedNetwork = BlockchainNetwork.ETHEREUM
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedTextField(
+                value = message,
+                onValueChange = { message = it },
+                label = { Text("Message Payload", color = Slate400) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Slate50,
+                    unfocusedTextColor = Slate50,
+                    focusedBorderColor = Gold500,
+                    unfocusedBorderColor = Slate700,
+                    focusedContainerColor = Slate900,
+                    unfocusedContainerColor = Slate900
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (signatureHex != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Slate900)
+                        .clickable {
+                            clipboard.setText(AnnotatedString(signatureHex!!))
+                            Toast.makeText(context, "Signature copied", Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = signatureHex!!,
+                        color = Emerald400,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy Signature", tint = Gold400)
+                }
+            }
+
+            if (signError != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(signError!!, color = Rose400, fontSize = 12.sp)
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Button(
+                onClick = {
+                    if (message.isNotBlank()) {
+                        coroutineScope.launch {
+                            isSigning = true
+                            signError = null
+                            val res = TurnkeyWalletManager.signProofMessage(message, selectedNetwork)
+                            isSigning = false
+                            res.onSuccess { sig -> signatureHex = sig }
+                                .onFailure { err -> signError = err.localizedMessage ?: "Signing failed." }
+                        }
+                    }
+                },
+                enabled = !isSigning && message.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Gold600, contentColor = Slate950),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                if (isSigning) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Slate950, strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("Signing…")
+                } else {
+                    Text("Sign Message", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
         }

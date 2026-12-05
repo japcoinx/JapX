@@ -5,11 +5,13 @@ import android.net.Uri
 import com.example.core.data.AppDatabase
 import com.example.core.data.VideoRepository
 import com.example.core.data.VideoStorageHelper
+import com.example.core.network.JapXCloudSessionStore
+import com.example.features.mediastudio.VibelyVideoPublisher
 import com.example.services.video.VideoModel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
 import java.util.UUID
 
 enum class UploadStatus {
@@ -46,6 +48,11 @@ class SocialMediaEngine {
         textOverlay: String
     ): String {
         val jobId = UUID.randomUUID().toString()
+        val effectiveAuthor = if (JapXCloudSessionStore.isSignedIn()) {
+            JapXCloudSessionStore.currentAuthorLabel()
+        } else {
+            authorName.takeIf { it.isNotBlank() && it != "current_user" } ?: "Offline Creator"
+        }
         val job = UploadJob(
             jobId = jobId,
             videoUri = sourceUri.toString(),
@@ -53,7 +60,7 @@ class SocialMediaEngine {
             status = UploadStatus.UPLOADING,
             title = topic,
             description = caption,
-            authorId = authorName,
+            authorId = effectiveAuthor,
             statusDetail = "Preparing HD video..."
         )
         _uploadJobs.value = _uploadJobs.value + job
@@ -65,81 +72,137 @@ class SocialMediaEngine {
                 jobId = jobId,
                 progress = 10f,
                 status = UploadStatus.UPLOADING,
-                statusDetail = if (sizeLabel.isNotEmpty()) "Uploading video ($sizeLabel)..." else "Uploading video..."
+                statusDetail = if (sizeLabel.isNotEmpty()) "Preparing video ($sizeLabel)..." else "Preparing video..."
             )
             val persisted = VideoStorageHelper.persistVideoAndThumbnail(context, sourceUri) { fraction ->
-                val mappedProgress = 10f + (fraction * 68f)
+                val mappedProgress = 10f + (fraction * 30f)
                 val percent = (fraction * 100f).toInt().coerceIn(0, 100)
-                val detail = if (sizeLabel.isNotEmpty()) {
-                    "Saving HD video ($percent% of $sizeLabel)..."
-                } else {
-                    "Saving HD video ($percent%)..."
-                }
-                updateJobProgress(jobId, mappedProgress, UploadStatus.UPLOADING, statusDetail = detail)
+                updateJobProgress(
+                    jobId = jobId,
+                    progress = mappedProgress,
+                    status = UploadStatus.UPLOADING,
+                    statusDetail = "Caching local copy ($percent%)..."
+                )
             }
-            updateJobProgress(jobId, 84f, UploadStatus.PROCESSING, statusDetail = "Generating HD cover frame...")
-            delay(120)
-            updateJobProgress(jobId, 94f, UploadStatus.PROCESSING, statusDetail = "Publishing to JapX feed...")
 
             val repository = VideoRepository(AppDatabase.getDatabase(context).videoDao())
-            val published = repository.addUploadedVideo(
-                videoUri = persisted.localVideoUri,
-                thumbnailPath = persisted.thumbnailUri,
-                authorName = authorName,
-                description = caption,
-                topic = topic,
-                audioTrack = audioTrack,
-                trimStartMs = trimStartMs,
-                trimEndMs = trimEndMs,
-                volume = volume,
-                textOverlay = textOverlay,
-                sourceWidthPx = persisted.widthPx,
-                sourceHeightPx = persisted.heightPx
-            )
+            val videoFile = Uri.parse(persisted.localVideoUri).path?.let { File(it) }
+            val thumbFile = persisted.thumbnailUri.takeIf { it.isNotBlank() }?.let { path ->
+                Uri.parse(path).path?.let { File(it) }
+            }
 
-            updateJobProgress(
-                jobId = jobId,
-                progress = 100f,
-                status = UploadStatus.COMPLETED,
-                statusDetail = "Published cleanly to JapX!",
-                publishedVideo = published
-            )
+            if (JapXCloudSessionStore.isSignedIn() && videoFile != null && videoFile.exists()) {
+                val publisher = VibelyVideoPublisher(
+                    context = context,
+                    apiBaseUrl = JapXCloudSessionStore.currentBaseUrl(),
+                    accessToken = { JapXCloudSessionStore.currentToken() }
+                )
+                val cloudResult = publisher.publishVideoFile(
+                    videoFile = videoFile,
+                    thumbnailFile = thumbFile,
+                    title = caption.take(120).ifBlank { "JapX Short #$topic" },
+                    description = caption,
+                    topic = topic,
+                    onProgress = { pct ->
+                        val stage = if (pct >= 88) UploadStatus.PROCESSING else UploadStatus.UPLOADING
+                        val detail = if (pct >= 88) {
+                            "Verifying server processing..."
+                        } else {
+                            "Uploading to JapX AWS Storage ($pct%)..."
+                        }
+                        updateJobProgress(
+                            jobId = jobId,
+                            progress = 40f + (pct * 0.58f),
+                            status = stage,
+                            statusDetail = detail
+                        )
+                    }
+                )
+                val published = repository.addUploadedVideo(
+                    videoUri = persisted.localVideoUri,
+                    thumbnailPath = persisted.thumbnailUri,
+                    authorName = effectiveAuthor,
+                    description = caption,
+                    topic = topic,
+                    audioTrack = audioTrack,
+                    trimStartMs = trimStartMs,
+                    trimEndMs = trimEndMs,
+                    volume = volume,
+                    textOverlay = textOverlay,
+                    sourceWidthPx = persisted.widthPx,
+                    sourceHeightPx = persisted.heightPx,
+                    publicId = cloudResult.publicId,
+                    syncStatus = cloudResult.processingStatus,
+                    cloudVideoUrl = cloudResult.playbackUrl
+                )
+                updateJobProgress(
+                    jobId = jobId,
+                    progress = 100f,
+                    status = UploadStatus.COMPLETED,
+                    statusDetail = "Published live on JapX Cloud!",
+                    publishedVideo = published
+                )
+            } else {
+                val draft = repository.addUploadedVideo(
+                    videoUri = persisted.localVideoUri,
+                    thumbnailPath = persisted.thumbnailUri,
+                    authorName = effectiveAuthor,
+                    description = caption,
+                    topic = topic,
+                    audioTrack = audioTrack,
+                    trimStartMs = trimStartMs,
+                    trimEndMs = trimEndMs,
+                    volume = volume,
+                    textOverlay = textOverlay,
+                    sourceWidthPx = persisted.widthPx,
+                    sourceHeightPx = persisted.heightPx,
+                    publicId = null,
+                    syncStatus = "LOCAL_DRAFT",
+                    cloudVideoUrl = ""
+                )
+                updateJobProgress(
+                    jobId = jobId,
+                    progress = 100f,
+                    status = UploadStatus.COMPLETED,
+                    statusDetail = "Saved as Offline Draft (Sign in to sync to JapX Cloud)",
+                    publishedVideo = draft
+                )
+            }
         } catch (e: Exception) {
             updateJobProgress(
                 jobId = jobId,
                 progress = 0f,
                 status = UploadStatus.FAILED,
                 statusDetail = "Upload failed",
-                errorMessage = e.message ?: "Failed to process short video"
+                errorMessage = e.message ?: "Failed to upload short video"
             )
         }
 
         return jobId
     }
 
-    suspend fun uploadVideo(videoUri: String, title: String, description: String, authorId: String): String {
-        val jobId = UUID.randomUUID().toString()
-        val job = UploadJob(
-            jobId = jobId,
-            videoUri = videoUri,
-            progress = 0f,
-            status = UploadStatus.UPLOADING,
-            title = title,
-            description = description,
-            authorId = authorId
+    suspend fun uploadVideo(
+        context: Context,
+        videoUri: String,
+        title: String,
+        description: String
+    ): String {
+        val uri = Uri.parse(videoUri)
+        val combinedCaption = listOf(title.trim(), description.trim())
+            .filter { it.isNotBlank() }
+            .joinToString(" — ")
+        return uploadShortVideo(
+            context = context,
+            sourceUri = uri,
+            caption = combinedCaption,
+            topic = "Crypto",
+            audioTrack = "Original Sound",
+            authorName = JapXCloudSessionStore.currentAuthorLabel(),
+            trimStartMs = 0L,
+            trimEndMs = 0L,
+            volume = 1f,
+            textOverlay = ""
         )
-
-        _uploadJobs.value = _uploadJobs.value + job
-
-        for (i in 1..10) {
-            delay(150)
-            updateJobProgress(jobId, i * 8f, UploadStatus.UPLOADING)
-        }
-        updateJobProgress(jobId, 90f, UploadStatus.PROCESSING)
-        delay(200)
-        updateJobProgress(jobId, 100f, UploadStatus.COMPLETED)
-
-        return jobId
     }
 
     private fun updateJobProgress(

@@ -141,7 +141,9 @@ fun FeedScreen(
     var extraVideos by remember(context.packageName) {
         mutableStateOf(videoService.getPreviewVideos(context.packageName))
     }
-    var currentPage by remember { mutableIntStateOf(1) }
+    var currentPage by remember { mutableIntStateOf(0) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var hasMoreCloud by remember { mutableStateOf(true) }
     var isFetchingNextPage by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
@@ -163,7 +165,10 @@ fun FeedScreen(
 
     val combinedVideos = remember(dbVideos, extraVideos) {
         val seenIds = dbVideos.map { it.id }.toHashSet()
-        dbVideos + extraVideos.filter { it.id !in seenIds }
+        val seenPublicIds = dbVideos.mapNotNull { it.publicId }.toHashSet()
+        dbVideos + extraVideos.filter { item ->
+            item.id !in seenIds && (item.publicId == null || item.publicId !in seenPublicIds)
+        }
     }
 
     val topHashtags = remember(combinedVideos) {
@@ -342,11 +347,22 @@ fun FeedScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(activeTab) {
         runCatching { repository?.ensureSeeded(context.packageName) }
-        runCatching {
-            extraVideos = videoService.fetchFeedVideos(page = 1, packageName = context.packageName)
+        currentPage = 0
+        nextCursor = null
+        val cloud = videoService.fetchCloudFeedPage(
+            tab = activeTab,
+            cursor = null,
+            page = 0,
+            pageSize = 10,
+            packageName = context.packageName
+        )
+        if (cloud.videos.isNotEmpty()) {
+            extraVideos = cloud.videos
         }
+        nextCursor = cloud.nextCursor
+        hasMoreCloud = cloud.hasMore
         isLoading = false
     }
 
@@ -360,12 +376,28 @@ fun FeedScreen(
                 description = currentVideo.description
             )
         }
-        if (filteredVideos.isNotEmpty() && pagerState.currentPage >= filteredVideos.size - 2 && !isFetchingNextPage) {
+        if (filteredVideos.isNotEmpty() && pagerState.currentPage >= filteredVideos.size - 2 && !isFetchingNextPage && hasMoreCloud) {
             isFetchingNextPage = true
             coroutineScope.launch {
-                currentPage++
-                val newVideos = videoService.fetchFeedVideos(page = currentPage, packageName = context.packageName)
-                extraVideos = extraVideos + newVideos
+                val nextPageIndex = currentPage + 1
+                val cloud = videoService.fetchCloudFeedPage(
+                    tab = activeTab,
+                    cursor = nextCursor,
+                    page = nextPageIndex,
+                    pageSize = 10,
+                    packageName = context.packageName
+                )
+                currentPage = nextPageIndex
+                nextCursor = cloud.nextCursor
+                hasMoreCloud = cloud.hasMore && cloud.videos.isNotEmpty()
+                val existingIds = extraVideos.mapTo(HashSet()) { it.id }
+                val existingPublic = extraVideos.mapNotNullTo(HashSet()) { it.publicId }
+                val uniqueNext = cloud.videos.filter {
+                    it.id !in existingIds && (it.publicId == null || it.publicId !in existingPublic)
+                }
+                if (uniqueNext.isNotEmpty()) {
+                    extraVideos = extraVideos + uniqueNext
+                }
                 isFetchingNextPage = false
             }
         }
@@ -446,8 +478,20 @@ fun FeedScreen(
                 isRefreshing = true
                 coroutineScope.launch {
                     repository?.ensureSeeded(context.packageName)
-                    extraVideos = videoService.fetchFeedVideos(page = 1, packageName = context.packageName)
-                    delay(450)
+                    currentPage = 0
+                    nextCursor = null
+                    val cloud = videoService.fetchCloudFeedPage(
+                        tab = activeTab,
+                        cursor = null,
+                        page = 0,
+                        pageSize = 10,
+                        packageName = context.packageName
+                    )
+                    if (cloud.videos.isNotEmpty()) {
+                        extraVideos = cloud.videos
+                    }
+                    nextCursor = cloud.nextCursor
+                    hasMoreCloud = cloud.hasMore
                     isRefreshing = false
                 }
             },
@@ -670,7 +714,11 @@ fun FeedScreen(
             comments = comments,
             onAddComment = { text ->
                 coroutineScope.launch {
-                    repository.addComment(commentVideo.id, "@japcoinx", text)
+                    repository.addComment(
+                        commentVideo.id,
+                        com.example.core.network.JapXCloudSessionStore.currentAuthorLabel(),
+                        text
+                    )
                     InteractionManager.logInteraction(
                         commentVideo.id,
                         InteractionType.COMMENT,

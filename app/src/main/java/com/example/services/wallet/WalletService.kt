@@ -1,24 +1,30 @@
 package com.example.services.wallet
 
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.example.core.network.BlockchainNetwork
 import com.example.core.network.MultiNetworkProvider
+import com.example.features.wallet.data.TurnkeyWalletManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 class WalletService {
-    private val _balance = MutableStateFlow(1240.50)
-    val balance: StateFlow<Double> = _balance.asStateFlow()
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    suspend fun sendTip(creatorId: String, amount: Double): Boolean {
-        delay(1000) // Simulate local processing
-        val currentBalance = _balance.value
-        if (currentBalance >= amount) {
-            _balance.value = currentBalance - amount
-            // Simulate processing on the current network
-            val result = MultiNetworkProvider.processTransaction("JAP", amount, creatorId)
-            return result.isSuccess
-        }
-        return false
+    val balance: StateFlow<Double> = TurnkeyWalletManager.uiState
+        .map { it.totalUsdBalance }
+        .stateIn(serviceScope, SharingStarted.Eagerly, 0.0)
+
+    suspend fun sendTip(creatorAddress: String, amount: Double): Boolean {
+        val result = MultiNetworkProvider.processTransaction(
+            asset = "JAP",
+            amount = amount,
+            toAddress = creatorAddress,
+            networkOverride = BlockchainNetwork.SOLANA.displayName
+        )
+        return result.isSuccess
     }
 }

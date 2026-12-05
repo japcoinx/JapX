@@ -15,16 +15,26 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.japx.rxtz"
-    minSdk = 24
+    minSdk = 28
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val vibelyApiBaseUrl = (project.findProperty("VIBELY_API_BASE_URL") as? String)
+    val configuredApiBaseUrl = ((project.findProperty("API_BASE_URL") as? String)
+      ?: System.getenv("API_BASE_URL")
+      ?: (project.findProperty("AWS_CLOUD_URL") as? String)
+      ?: System.getenv("AWS_CLOUD_URL")
+      ?: (project.findProperty("VIBELY_API_BASE_URL") as? String)
       ?: System.getenv("VIBELY_API_BASE_URL")
-      ?: ""
-    buildConfigField("String", "VIBELY_API_BASE_URL", "\"$vibelyApiBaseUrl\"")
+      ?: "").trim()
+    val normalizedApiBaseUrl = when {
+      configuredApiBaseUrl.isBlank() -> ""
+      configuredApiBaseUrl.endsWith("/") -> configuredApiBaseUrl
+      else -> "$configuredApiBaseUrl/"
+    }
+    buildConfigField("String", "API_BASE_URL", "\"$normalizedApiBaseUrl\"")
+    buildConfigField("String", "VIBELY_API_BASE_URL", "\"$normalizedApiBaseUrl\"")
     buildConfigField("String", "TURNKEY_ORGANIZATION_ID", "\"6dd9f69d-a22e-47cc-b521-a80456520b08\"")
   }
 
@@ -108,7 +118,7 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)
-  // implementation(libs.converter.moshi)
+  implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.firebase.appcheck.debug)
@@ -117,10 +127,10 @@ dependencies {
   // implementation(libs.logging.interceptor)
   implementation(libs.media3.exoplayer)
   implementation(libs.media3.ui)
-  // implementation(libs.moshi.kotlin)
+  implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
-  // implementation(libs.retrofit)
+  implementation(libs.retrofit)
   
   implementation(libs.vico.compose)
   implementation(libs.vico.compose.m3)

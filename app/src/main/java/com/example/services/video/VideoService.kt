@@ -2,7 +2,12 @@ package com.example.services.video
 
 import com.example.core.data.InteractionManager
 import com.example.core.data.RecommendationEngine
-import kotlinx.coroutines.delay
+import com.example.core.network.FeedPageResponse
+import com.example.core.network.JapXCloudApiClient
+import com.example.core.network.JapXCloudSessionStore
+import com.example.core.network.VideoItemDto
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 enum class FeedTab(val label: String) {
     FRIENDS("Friends"),
@@ -35,11 +40,24 @@ data class VideoModel(
     val trimEndMs: Long = 0L,
     val volume: Float = 1f,
     val textOverlay: String = "",
-    val isUserUploaded: Boolean = false
+    val isUserUploaded: Boolean = false,
+    val publicId: String? = null,
+    val syncStatus: String = "PUBLISHED"
 ) {
     val prefersContainFit: Boolean
         get() = sourceWidthPx > 0 && sourceHeightPx > 0 && sourceWidthPx >= sourceHeightPx
+
+    val isLocalDraft: Boolean
+        get() = syncStatus == "LOCAL_DRAFT"
 }
+
+data class CloudFeedResult(
+    val videos: List<VideoModel>,
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false,
+    val fromCloud: Boolean = false,
+    val errorMessage: String? = null
+)
 
 class VideoService {
     fun getPreviewVideos(packageName: String = DEFAULT_PACKAGE_NAME): List<VideoModel> {
@@ -142,16 +160,75 @@ class VideoService {
         )
     }
 
+    suspend fun fetchCloudFeedPage(
+        tab: FeedTab = FeedTab.FOR_YOU,
+        cursor: String? = null,
+        page: Int = 0,
+        pageSize: Int = 10,
+        apiBaseUrl: String = JapXCloudSessionStore.currentBaseUrl(),
+        packageName: String = DEFAULT_PACKAGE_NAME
+    ): CloudFeedResult = withContext(Dispatchers.IO) {
+        if (!JapXCloudSessionStore.isValidApiBaseUrl(apiBaseUrl)) {
+            val fallback = getPreviewVideos(packageName).take(pageSize)
+            return@withContext CloudFeedResult(videos = fallback, fromCloud = false)
+        }
+        runCatching {
+            val api = JapXCloudApiClient.api(apiBaseUrl)
+            val response = when (tab) {
+                FeedTab.FOR_YOU -> api.getForYouFeed(cursor = cursor, page = page, size = pageSize)
+                FeedTab.FOLLOWING -> if (JapXCloudSessionStore.isSignedIn()) {
+                    api.getFollowingFeed(cursor = cursor, page = page, size = pageSize)
+                } else {
+                    api.getFeed(cursor = cursor, page = page, size = pageSize)
+                }
+                FeedTab.FRIENDS -> api.getFeed(cursor = cursor, page = page, size = pageSize)
+            }
+            val pageData: FeedPageResponse = JapXCloudApiClient.unwrap(response, "Fetch cloud feed")
+            val mapped = pageData.resolvedItems()
+                .mapNotNull { it.toVideoModelOrNull() }
+                .distinctBy { it.publicId ?: it.id }
+
+            val prefs = InteractionManager.getUserPreferences()
+            val ranked = if (tab == FeedTab.FOR_YOU) {
+                RecommendationEngine.rankVideos(mapped, prefs)
+            } else {
+                mapped
+            }
+            CloudFeedResult(
+                videos = ranked,
+                nextCursor = pageData.resolvedNextCursor(),
+                hasMore = pageData.hasMore ?: (pageData.resolvedNextCursor() != null),
+                fromCloud = true
+            )
+        }.getOrElse { error ->
+            val fallback = if (page <= 1 && cursor == null) {
+                RecommendationEngine.rankVideos(
+                    getPreviewVideos(packageName).take(pageSize),
+                    InteractionManager.getUserPreferences()
+                )
+            } else {
+                emptyList()
+            }
+            CloudFeedResult(
+                videos = fallback,
+                fromCloud = false,
+                errorMessage = error.message
+            )
+        }
+    }
+
     suspend fun fetchFeedVideos(
         page: Int = 1,
         pageSize: Int = 5,
         packageName: String = DEFAULT_PACKAGE_NAME
     ): List<VideoModel> {
-        delay(250)
-        val baseVideos = getPreviewVideos(packageName).take(pageSize)
-        val mapped = baseVideos.map { it.copy(id = "${it.id}_page_$page") }
-        val prefs = InteractionManager.getUserPreferences()
-        return RecommendationEngine.rankVideos(mapped, prefs)
+        val cloud = fetchCloudFeedPage(
+            tab = FeedTab.FOR_YOU,
+            page = (page - 1).coerceAtLeast(0),
+            pageSize = pageSize,
+            packageName = packageName
+        )
+        return cloud.videos
     }
 
     companion object {
@@ -159,5 +236,49 @@ class VideoService {
 
         fun buildVibelyDemoUri(packageName: String = DEFAULT_PACKAGE_NAME): String =
             "android.resource://$packageName/raw/vibely_feed_demo"
+
+        fun VideoItemDto.toVideoModelOrNull(): VideoModel? {
+            val resolvedId = resolvedPublicId()
+            val mediaUrl = resolvedVideoUrl().ifBlank { photoUrls?.firstOrNull().orEmpty() }
+            if (resolvedId.isBlank() || mediaUrl.isBlank()) return null
+
+            val likes = likesCount ?: 0
+            val commentsVal = commentsCount ?: 0
+            val authorLabel = resolvedAuthorLabel()
+            val textBody = listOfNotNull(
+                title?.takeIf { it.isNotBlank() },
+                description?.takeIf { it.isNotBlank() && it != title }
+            ).joinToString(" • ")
+
+            return VideoModel(
+                id = "cloud_$resolvedId",
+                publicId = resolvedId,
+                url = mediaUrl,
+                authorName = authorLabel,
+                isVerified = true,
+                description = textBody.ifBlank { "Shared on JapX Cloud" },
+                likes = formatCompactCount(likes),
+                comments = commentsVal.toString(),
+                audioTrack = audioTrack?.takeIf { it.isNotBlank() } ?: "Original Sound - $authorLabel",
+                thumbnailUrl = thumbnailUrl.orEmpty(),
+                topic = topic?.takeIf { it.isNotBlank() } ?: "Crypto",
+                likesCount = likes,
+                isLiked = isLiked ?: false,
+                commentsCount = commentsVal,
+                bookmarksCount = bookmarksCount ?: 0,
+                isBookmarked = isBookmarked ?: false,
+                sharesCount = sharesCount ?: 0,
+                isFollowingAuthor = isFollowing ?: false,
+                authorAvatarUrl = authorAvatarUrl ?: author?.avatarUrl.orEmpty(),
+                isUserUploaded = false,
+                syncStatus = resolvedProcessingState()
+            )
+        }
+
+        private fun formatCompactCount(count: Int): String = when {
+            count >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", count / 1_000_000f)
+            count >= 1_000 -> String.format(java.util.Locale.US, "%.1fk", count / 1_000f)
+            else -> count.toString()
+        }
     }
 }

@@ -147,7 +147,13 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
             com.example.features.japid.ui.JapIdScreen(onBack = { navController.popBackStack() })
         }
         composable(Destinations.LIVESTREAM) {
-            com.example.features.livestream.ui.LivestreamScreen(onBack = { navController.popBackStack() })
+            com.example.features.livestream.ui.LivestreamScreen(
+                onBack = { navController.popBackStack() },
+                onUploadReplay = { uri ->
+                    com.example.core.data.PendingUploadUriStore.set(uri)
+                    navController.navigate("upload_video?uri=${Uri.encode(uri.toString())}")
+                }
+            )
         }
         composable(Destinations.USER_PROFILE) { backStackEntry ->
             val userId = backStackEntry.arguments?.getString("userId") ?: ""

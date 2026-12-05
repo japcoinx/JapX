@@ -172,6 +172,8 @@ fun MediaPreviewScreen(
     val quickHashtags = remember { listOf("#JapX", "#Short", "#Crypto", "#Creator", "#Web3") }
     val quickStickers = remember { listOf("JAPX STUDIO", "LIVE ALPHA 🔥", "NEW DROP ✨") }
 
+    val cloudSession by com.example.core.network.JapXCloudSessionStore.sessionFlow.collectAsStateWithLifecycle()
+
     val activeTaskStatus by remember(currentTaskId) {
         if (currentTaskId != null) {
             MediaPublishManager.observeStatus(currentTaskId!!)
@@ -716,8 +718,11 @@ fun MediaPreviewScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 if (activeTaskStatus?.stage == UploadStage.PUBLISHED) {
+                    val isDraftOnly = activeTaskStatus?.publishedVideo?.isLocalDraft == true
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Emerald600.copy(alpha = 0.16f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isDraftOnly) Gold600.copy(alpha = 0.16f) else Emerald600.copy(alpha = 0.16f)
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -726,9 +731,21 @@ fun MediaPreviewScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Emerald400)
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = if (isDraftOnly) Gold400 else Emerald400
+                                )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Video is live in your Feed & Profile!", color = Slate50, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (isDraftOnly) {
+                                        "Saved Offline Draft (Sign in via Media Studio to sync)"
+                                    } else {
+                                        "Video is live on JapX Cloud & Feed!"
+                                    },
+                                    color = Slate50,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
                             Row(
@@ -776,7 +793,7 @@ fun MediaPreviewScreen(
                                 caption = caption.ifBlank { "New short video on #JapX #$selectedTopic" },
                                 topic = selectedTopic,
                                 audioTrack = audioTrack,
-                                authorName = "@japcoinx",
+                                authorName = cloudSession?.authorLabel ?: "Offline Creator",
                                 trimStartMs = trimStartMs,
                                 trimEndMs = trimEndMs,
                                 durationMs = durationMs,

@@ -2,6 +2,8 @@ package com.example.core.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "chat_sessions")
@@ -42,7 +44,7 @@ interface ChatDao {
 
 @Database(
     entities = [ChatSessionEntity::class, MessageEntity::class, VideoEntity::class, VideoCommentEntity::class],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -50,6 +52,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun videoDao(): VideoDao
 
     companion object {
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE short_videos ADD COLUMN publicId TEXT")
+                db.execSQL("ALTER TABLE short_videos ADD COLUMN syncStatus TEXT NOT NULL DEFAULT 'PUBLISHED'")
+                db.execSQL("ALTER TABLE short_videos ADD COLUMN cloudVideoUrl TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -60,6 +70,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "chat_database"
                 )
+                .addMigrations(MIGRATION_5_6)
                 .fallbackToDestructiveMigration(true)
                 .build()
                 INSTANCE = instance

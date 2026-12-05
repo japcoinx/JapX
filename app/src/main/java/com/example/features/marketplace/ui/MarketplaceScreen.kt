@@ -77,11 +77,8 @@ fun MarketplaceScreen(
             TopAppBar(
                 title = { 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        coil.compose.AsyncImage(
-                            model = "https://www.image2url.com/r2/default/images/1782652196178-24284c21-de3a-45b3-8564-be4c97c15989.png",
-                            contentDescription = "JapX Logo",
-                            modifier = Modifier.height(28.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit
+                        com.example.ui.components.JapXBrandLogo(
+                            modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Marketplace", fontWeight = FontWeight.Bold, color = Slate50) 

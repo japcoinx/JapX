@@ -1,28 +1,48 @@
 package com.example.features.livestream.network
 
-import android.util.Log
-import kotlinx.coroutines.delay
+import com.example.core.network.BlockchainNetwork
+import com.example.core.network.BlockchainRpcClient
+import com.example.core.network.MultiNetworkProvider
+import com.example.features.wallet.data.TurnkeyWalletManager
 
 object SolanaConfig {
-    const val JAP_SMART_CONTRACT = "DRioahjnWPTukdnxzrEqSZGSSrAgi3Vgr7C1rc4TSjTz"
+    const val JAP_SMART_CONTRACT = BlockchainRpcClient.SOLANA_JAP_MINT
     const val NETWORK_URL = "https://api.mainnet-beta.solana.com"
-    
-    fun configureWalletConnection(userWalletAddress: String = "") {
-        Log.d("Solana", "Initializing secure connection to Solana mainnet.")
-        Log.d("Solana", "Connecting to JAP token contract: $JAP_SMART_CONTRACT")
-        Log.d("Solana", "Wallet connection established successfully.")
-    }
-    
-    suspend fun processTipTransaction(amount: Double): Result<String> {
-        Log.d("Solana", "Executing transaction on contract $JAP_SMART_CONTRACT")
-        delay(1500) // Simulate network delay
-        return Result.success("txn_hash_${System.currentTimeMillis()}")
+
+    fun configureWalletConnection(): String? {
+        return TurnkeyWalletManager.uiState.value.solanaAddress
     }
 
+    suspend fun processTipTransaction(
+        amount: Double,
+        recipientSolanaAddress: String? = null
+    ): Result<String> {
+        val state = TurnkeyWalletManager.uiState.value
+        if (!state.isAuthenticated) {
+            return Result.failure(IllegalStateException("Sign in to your JapX Wallet on the Wallet tab before tipping."))
+        }
+        val target = recipientSolanaAddress?.takeIf { it.isNotBlank() }
+            ?: state.solanaAddress
+            ?: return Result.failure(IllegalStateException("No Solana account found in your JapX Wallet."))
+        return MultiNetworkProvider.processTransaction(
+            asset = "SOL",
+            amount = amount,
+            toAddress = target,
+            networkOverride = BlockchainNetwork.SOLANA.displayName
+        )
+    }
 
-    suspend fun processDisbursement(asset: String, amount: Double, toAddress: String, network: String = "Solana"): Result<String> {
-        Log.d("Crypto", "Disbursing $amount $asset to $toAddress on $network network")
-        delay(2000) // Simulate network delay
-        return Result.success("txn_hash_${System.currentTimeMillis()}")
+    suspend fun processDisbursement(
+        asset: String,
+        amount: Double,
+        toAddress: String,
+        network: String = "Solana"
+    ): Result<String> {
+        return MultiNetworkProvider.processTransaction(
+            asset = asset,
+            amount = amount,
+            toAddress = toAddress,
+            networkOverride = network
+        )
     }
 }

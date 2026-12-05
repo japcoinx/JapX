@@ -3,6 +3,7 @@ package com.japx.media.upload
 import android.content.Context
 import com.example.core.data.AppDatabase
 import com.example.core.data.VideoRepository
+import com.example.core.network.JapXCloudSessionStore
 import com.example.services.video.VideoModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,13 +71,19 @@ object UploadRepository {
         finalTrimStartMs: Long,
         finalTrimEndMs: Long,
         widthPx: Int,
-        heightPx: Int
+        heightPx: Int,
+        publicId: String? = null,
+        syncStatus: String = "LOCAL_DRAFT",
+        cloudVideoUrl: String = ""
     ): VideoModel {
+        val safeAuthor = request.authorName
+            .takeIf { it.isNotBlank() && it != "current_user" }
+            ?: JapXCloudSessionStore.currentAuthorLabel()
         val repository = VideoRepository(AppDatabase.getDatabase(context).videoDao())
         return repository.addUploadedVideo(
             videoUri = localVideoUri,
             thumbnailPath = thumbnailUri,
-            authorName = request.authorName,
+            authorName = safeAuthor,
             description = request.caption.ifBlank { "New short video on #JapX #${request.topic}" },
             topic = request.topic,
             audioTrack = request.audioTrack,
@@ -85,7 +92,10 @@ object UploadRepository {
             volume = request.volume.coerceIn(0f, 1f),
             textOverlay = request.textOverlay,
             sourceWidthPx = widthPx,
-            sourceHeightPx = heightPx
+            sourceHeightPx = heightPx,
+            publicId = publicId,
+            syncStatus = syncStatus,
+            cloudVideoUrl = cloudVideoUrl
         )
     }
 }

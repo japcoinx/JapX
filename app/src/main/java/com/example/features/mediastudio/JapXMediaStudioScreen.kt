@@ -79,8 +79,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
-import com.example.BuildConfig
+import com.example.core.network.JapXCloudApiClient
+import com.example.core.network.JapXCloudSessionStore
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold400
@@ -129,9 +131,16 @@ fun JapXMediaStudioScreen(
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
+    val cloudSession by JapXCloudSessionStore.sessionFlow.collectAsStateWithLifecycle()
+    val savedBaseUrl by JapXCloudSessionStore.apiBaseUrlFlow.collectAsStateWithLifecycle()
+
     var showEndpointConfig by remember { mutableStateOf(false) }
-    var apiBaseUrlInput by remember { mutableStateOf(BuildConfig.VIBELY_API_BASE_URL) }
+    var apiBaseUrlInput by remember(savedBaseUrl) { mutableStateOf(savedBaseUrl) }
+    var emailInput by remember(cloudSession?.email) { mutableStateOf(cloudSession?.email.orEmpty()) }
+    var passwordInput by remember { mutableStateOf("") }
     var sessionTokenInput by remember { mutableStateOf("") }
+    var authBusy by remember { mutableStateOf(false) }
+    var serverHealthLabel by remember { mutableStateOf<String?>(null) }
 
     var isUploading by remember { mutableStateOf(false) }
     var uploadProgress by remember { mutableIntStateOf(0) }
@@ -219,10 +228,11 @@ fun JapXMediaStudioScreen(
                         onClick = { showEndpointConfig = !showEndpointConfig },
                         modifier = Modifier.testTag("media_studio_config_toggle")
                     ) {
+                        val hasSession = cloudSession != null || sessionTokenInput.isNotBlank()
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "Vibely endpoint settings",
-                            tint = if (apiBaseUrlInput.isNotBlank() && sessionTokenInput.isNotBlank()) Emerald400 else Gold400
+                            contentDescription = "JapX Cloud account and endpoint settings",
+                            tint = if (apiBaseUrlInput.isNotBlank() && hasSession) Emerald400 else Gold400
                         )
                     }
                 },
@@ -296,29 +306,28 @@ fun JapXMediaStudioScreen(
                         border = BorderStroke(1.dp, Slate800)
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("Vibely Authenticated API", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("AWS Cloud Connection", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = when {
+                                        cloudSession != null -> "Signed in: ${cloudSession!!.authorLabel}"
+                                        apiBaseUrlInput.isNotBlank() -> "AWS URL set"
+                                        else -> "Offline"
+                                    },
+                                    color = if (cloudSession != null) Emerald400 else Gold400,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                             OutlinedTextField(
                                 value = apiBaseUrlInput,
                                 onValueChange = { apiBaseUrlInput = it },
-                                label = { Text("Vibely API Base URL") },
-                                placeholder = { Text("https://api.example.com", color = Slate500) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Slate950,
-                                    unfocusedContainerColor = Slate950,
-                                    focusedBorderColor = Gold500,
-                                    unfocusedBorderColor = Slate800,
-                                    focusedTextColor = Slate50,
-                                    unfocusedTextColor = Slate50
-                                )
-                            )
-                            OutlinedTextField(
-                                value = sessionTokenInput,
-                                onValueChange = { sessionTokenInput = it },
-                                label = { Text("Session Bearer Token") },
-                                placeholder = { Text("Paste active JapX session token", color = Slate500) },
-                                visualTransformation = PasswordVisualTransformation(),
+                                label = { Text("AWS Server URL (ALB or API URL)") },
+                                placeholder = { Text("https://...amazonaws.com or http://...elb.amazonaws.com", color = Slate500) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -331,7 +340,140 @@ fun JapXMediaStudioScreen(
                                 )
                             )
                             Text(
-                                text = "Tokens stay in memory only for authenticated presign & publish calls and are never persisted in logs.",
+                                text = "Region: us-east-1 • Aurora DSQL ready. Custom domain api.japx.app can be swapped here later.",
+                                color = Slate400,
+                                fontSize = 11.sp
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            authBusy = true
+                                            val health = JapXCloudApiClient.checkHealth(apiBaseUrlInput)
+                                            serverHealthLabel = health.fold(
+                                                onSuccess = { "Connected (${it.status})" },
+                                                onFailure = { it.message ?: "Unreachable" }
+                                            )
+                                            authBusy = false
+                                        }
+                                    },
+                                    enabled = !authBusy && apiBaseUrlInput.isNotBlank()
+                                ) {
+                                    Text("Connect & Test", color = Gold400, fontSize = 12.sp)
+                                }
+                                if (serverHealthLabel != null) {
+                                    Text(
+                                        text = serverHealthLabel!!,
+                                        color = Slate300,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.align(Alignment.CenterVertically)
+                                    )
+                                }
+                            }
+                            if (cloudSession == null) {
+                                OutlinedTextField(
+                                    value = emailInput,
+                                    onValueChange = { emailInput = it },
+                                    label = { Text("Account Email") },
+                                    placeholder = { Text("you@japx.app", color = Slate500) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Slate950,
+                                        unfocusedContainerColor = Slate950,
+                                        focusedBorderColor = Gold500,
+                                        unfocusedBorderColor = Slate800,
+                                        focusedTextColor = Slate50,
+                                        unfocusedTextColor = Slate50
+                                    )
+                                )
+                                OutlinedTextField(
+                                    value = passwordInput,
+                                    onValueChange = { passwordInput = it },
+                                    label = { Text("Password") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Slate950,
+                                        unfocusedContainerColor = Slate950,
+                                        focusedBorderColor = Gold500,
+                                        unfocusedBorderColor = Slate800,
+                                        focusedTextColor = Slate50,
+                                        unfocusedTextColor = Slate50
+                                    )
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            coroutineScope.launch {
+                                                authBusy = true
+                                                uploadError = null
+                                                val res = JapXCloudApiClient.signIn(emailInput, passwordInput, apiBaseUrlInput)
+                                                res.onSuccess {
+                                                    passwordInput = ""
+                                                    infoMessage = "Signed in as ${it.authorLabel}"
+                                                }.onFailure {
+                                                    uploadError = it.message ?: "Sign-in failed."
+                                                }
+                                                authBusy = false
+                                            }
+                                        },
+                                        enabled = !authBusy && emailInput.isNotBlank() && passwordInput.isNotBlank(),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (authBusy) "Signing in..." else "Sign In", fontWeight = FontWeight.Bold)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val manual = sessionTokenInput.trim()
+                                            if (manual.isNotBlank()) {
+                                                runCatching {
+                                                    JapXCloudSessionStore.saveSession(
+                                                        token = manual,
+                                                        email = emailInput,
+                                                        apiBaseUrl = apiBaseUrlInput
+                                                    )
+                                                    sessionTokenInput = ""
+                                                    infoMessage = "Encrypted session token saved."
+                                                }.onFailure { uploadError = it.message }
+                                            }
+                                        },
+                                        enabled = !authBusy && sessionTokenInput.isNotBlank()
+                                    ) {
+                                        Text("Use Token", color = Gold400, fontSize = 12.sp)
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = sessionTokenInput,
+                                    onValueChange = { sessionTokenInput = it },
+                                    label = { Text("Or Bearer Token (optional)") },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Slate950,
+                                        unfocusedContainerColor = Slate950,
+                                        focusedBorderColor = Gold500,
+                                        unfocusedBorderColor = Slate800,
+                                        focusedTextColor = Slate50,
+                                        unfocusedTextColor = Slate50
+                                    )
+                                )
+                            } else {
+                                OutlinedButton(
+                                    onClick = {
+                                        JapXCloudSessionStore.clearSession()
+                                        infoMessage = "Signed out of JapX Cloud."
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Sign Out (${cloudSession!!.email.ifBlank { cloudSession!!.authorLabel }})", color = Gold400)
+                                }
+                            }
+                            Text(
+                                text = "Tokens are encrypted on-device with Android Keystore and attached only to your configured JapX API host.",
                                 color = Slate400,
                                 fontSize = 11.sp
                             )
@@ -535,10 +677,13 @@ fun JapXMediaStudioScreen(
                             isUploading = true
                             uploadProgress = 0
                             try {
+                                val activeToken = sessionTokenInput.trim().ifBlank {
+                                    JapXCloudSessionStore.currentToken()
+                                }
                                 val publisher = VibelyVideoPublisher(
                                     context = context,
                                     apiBaseUrl = apiBaseUrlInput,
-                                    accessToken = { sessionTokenInput.trim() }
+                                    accessToken = { activeToken }
                                 )
                                 val result = if (allImages) {
                                     publisher.publishPhotoPost(
@@ -560,7 +705,7 @@ fun JapXMediaStudioScreen(
                                 onPublishedSuccess?.invoke()
                             } catch (e: Exception) {
                                 uploadError = e.message ?: "Upload failed."
-                                if (apiBaseUrlInput.isBlank() || sessionTokenInput.isBlank()) {
+                                if (apiBaseUrlInput.isBlank() || (sessionTokenInput.isBlank() && !JapXCloudSessionStore.isSignedIn())) {
                                     showEndpointConfig = true
                                 }
                             } finally {
