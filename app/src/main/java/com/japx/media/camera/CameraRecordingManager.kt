@@ -90,6 +90,7 @@ class CameraRecordingManager {
     @Volatile private var activeFilterMode = StudioFilterPreset.NATURAL.filterMode
     @Volatile private var activeFilterIntensity = 1.0f
     @Volatile private var activeSharpnessAmount = StudioSharpnessMode.CRISP.amount
+    @Volatile private var isAudioMuted = false
 
     private var shaderProgram = 0
     private var aPositionLoc = -1
@@ -137,6 +138,10 @@ class CameraRecordingManager {
 
     fun updateSharpness(mode: StudioSharpnessMode) {
         activeSharpnessAmount = mode.amount.coerceIn(0f, 1.2f)
+    }
+
+    fun setAudioMuted(muted: Boolean) {
+        isAudioMuted = muted
     }
 
     fun updateTransformInfo(rotationDegrees: Int, frontMirror: Boolean) {
@@ -270,7 +275,8 @@ class CameraRecordingManager {
                     eglDisplay = eglDisplay,
                     eglConfig = recCfg,
                     onDurationMs = onDurationMs,
-                    onMaxDurationReached = onMaxDurationReached
+                    onMaxDurationReached = onMaxDurationReached,
+                    isAudioMutedProvider = { isAudioMuted }
                 )
                 if (session.start()) {
                     activeSession.set(session)
@@ -662,7 +668,8 @@ class CameraRecordingManager {
         private val eglDisplay: EGLDisplay,
         private val eglConfig: EGLConfig,
         private val onDurationMs: (Long) -> Unit,
-        private val onMaxDurationReached: () -> Unit
+        private val onMaxDurationReached: () -> Unit,
+        private val isAudioMutedProvider: () -> Boolean = { false }
     ) {
         var encWidth: Int = (encWidth / 2) * 2
             private set
@@ -960,6 +967,9 @@ class CameraRecordingManager {
                                         if (inBuf != null) {
                                             inBuf.clear()
                                             val clamped = minOf(AUDIO_FRAME_BYTES, inBuf.remaining())
+                                            if (isAudioMutedProvider()) {
+                                                frameAccumulator.fill(0, 0, clamped)
+                                            }
                                             inBuf.put(frameAccumulator, 0, clamped)
                                             aacCodec.queueInputBuffer(inIdx, 0, clamped, ptsUs, 0)
                                             totalQueuedSamples += (clamped / AUDIO_BYTES_PER_SAMPLE)

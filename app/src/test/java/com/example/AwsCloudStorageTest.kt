@@ -23,10 +23,12 @@ import org.junit.Test
 class AwsCloudStorageTest {
 
     @Test
-    fun `default API_BASE_URL is empty until configured and validates AWS endpoints and future custom domain`() {
-        assertEquals("", JapXCloudSessionStore.defaultBaseUrl())
+    fun `default API_BASE_URL targets us-east-1 API Gateway and validates AWS endpoints and future custom domain`() {
+        assertEquals("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com/", JapXCloudSessionStore.defaultBaseUrl())
+        assertEquals("arn:aws:apigateway:us-east-1::/apis/r6j71u7crc", JapXCloudSessionStore.apiGatewayArn())
+        assertEquals("us-east-1", JapXCloudSessionStore.awsRegion())
+        assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com"))
         assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("http://japx-api-alb-123.us-east-1.elb.amazonaws.com"))
-        assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("https://abc123.execute-api.us-east-1.amazonaws.com/prod"))
         assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("https://api.japx.app"))
         assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("https://staging.api.japx.app/"))
         assertTrue(JapXCloudSessionStore.isValidApiBaseUrl("http://10.0.2.2:8080"))

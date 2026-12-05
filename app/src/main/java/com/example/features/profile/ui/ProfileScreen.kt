@@ -1456,7 +1456,7 @@ fun SettingsBottomSheet(
             ) {
                 Text("AWS Cloud Storage", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
                 Text(
-                    text = "Connect directly to your AWS server endpoint (region us-east-1). Custom domain api.japx.app can be added later.",
+                    text = "Connected to AWS ${com.example.core.network.JapXCloudSessionStore.awsRegion()} • API Gateway: ${com.example.core.network.JapXCloudSessionStore.apiGatewayArn()}. Custom domain api.japx.app can be swapped here later.",
                     fontSize = 12.sp,
                     color = Slate400
                 )
@@ -1464,7 +1464,7 @@ fun SettingsBottomSheet(
                     value = awsUrlInput,
                     onValueChange = { awsUrlInput = it },
                     label = { Text("AWS Endpoint URL") },
-                    placeholder = { Text("http://...elb.amazonaws.com", color = Slate500) },
+                    placeholder = { Text("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com", color = Slate500) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1487,7 +1487,7 @@ fun SettingsBottomSheet(
                                     onFailure = {
                                         runCatching {
                                             com.example.core.network.JapXCloudSessionStore.setApiBaseUrl(awsUrlInput)
-                                            "Saved URL (server check: ${it.message ?: "pending"})"
+                                            "Endpoint saved (server check: ${it.message ?: "pending"})"
                                         }.getOrElse { err -> err.message ?: "Invalid AWS URL" }
                                     }
                                 )
@@ -1497,9 +1497,20 @@ fun SettingsBottomSheet(
                         enabled = !awsTesting && awsUrlInput.isNotBlank(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950)
                     ) {
-                        Text(if (awsTesting) "Connecting..." else "Connect AWS", fontWeight = FontWeight.Bold)
+                        Text(if (awsTesting) "Testing..." else "Test & Save", fontWeight = FontWeight.Bold)
                     }
-                    if (savedAwsUrl.isNotBlank()) {
+                    val defaultGatewayUrl = com.example.core.network.JapXCloudSessionStore.defaultBaseUrl()
+                    if (savedAwsUrl != defaultGatewayUrl && defaultGatewayUrl.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                com.example.core.network.JapXCloudSessionStore.setApiBaseUrl(defaultGatewayUrl)
+                                awsUrlInput = defaultGatewayUrl
+                                awsStatusMessage = "Restored AWS API Gateway endpoint"
+                            }
+                        ) {
+                            Text("Use Gateway", color = Gold400)
+                        }
+                    } else if (savedAwsUrl.isNotBlank()) {
                         OutlinedButton(
                             onClick = {
                                 com.example.core.network.JapXCloudSessionStore.setApiBaseUrl("")
@@ -1507,7 +1518,7 @@ fun SettingsBottomSheet(
                                 awsStatusMessage = "Switched to local offline mode"
                             }
                         ) {
-                            Text("Clear", color = Slate300)
+                            Text("Offline", color = Slate300)
                         }
                     }
                 }

@@ -326,8 +326,8 @@ fun JapXMediaStudioScreen(
                             OutlinedTextField(
                                 value = apiBaseUrlInput,
                                 onValueChange = { apiBaseUrlInput = it },
-                                label = { Text("AWS Server URL (ALB or API URL)") },
-                                placeholder = { Text("https://...amazonaws.com or http://...elb.amazonaws.com", color = Slate500) },
+                                label = { Text("AWS API Gateway / ALB URL") },
+                                placeholder = { Text("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com", color = Slate500) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -340,7 +340,7 @@ fun JapXMediaStudioScreen(
                                 )
                             )
                             Text(
-                                text = "Region: us-east-1 • Aurora DSQL ready. Custom domain api.japx.app can be swapped here later.",
+                                text = "Region: ${JapXCloudSessionStore.awsRegion()} • ${JapXCloudSessionStore.apiGatewayArn()} • Aurora DSQL ready. Custom domain api.japx.app can be swapped here later.",
                                 color = Slate400,
                                 fontSize = 11.sp
                             )

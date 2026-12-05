@@ -19,9 +19,17 @@ Parameters:
   ApiDomainName:
     Type: String
     Default: api.japx.app
+  ApiGatewayArn:
+    Type: String
+    Default: arn:aws:apigateway:us-east-1::/apis/r6j71u7crc
+    Description: Existing AWS API Gateway ARN in us-east-1 fronting the JapX backend.
+  ApiGatewayInvokeUrl:
+    Type: String
+    Default: https://r6j71u7crc.execute-api.us-east-1.amazonaws.com
+    Description: Existing AWS API Gateway HTTPS invoke URL used before api.japx.app custom domain upgrade.
   AllowedWebOrigins:
     Type: String
-    Default: https://japx.app,https://www.japx.app
+    Default: https://japx.app,https://www.japx.app,https://r6j71u7crc.execute-api.us-east-1.amazonaws.com
     Description: Comma-separated browser origins allowed by Spring CORS and the S3 bucket.
   DatabaseMode:
     Type: String
@@ -68,6 +76,7 @@ Parameters:
 
 Conditions:
   HasCertificate: !Not [!Equals [!Ref CertificateArn, '']]
+  HasApiGatewayUrl: !Not [!Equals [!Ref ApiGatewayInvokeUrl, '']]
   CreateDnsRecord: !Not [!Equals [!Ref HostedZoneId, '']]
   UseAuroraDsql: !Equals [!Ref DatabaseMode, 'aurora-dsql']
   UseRdsPostgres: !Equals [!Ref DatabaseMode, 'rds-postgres']
@@ -422,8 +431,8 @@ Resources:
               - {Name: AUTH_COOKIE_DOMAIN, Value: '.japx.app'}
               - !Ref AWS::NoValue
             - {Name: CORS_ALLOWED_ORIGINS, Value: !Ref AllowedWebOrigins}
-            - {Name: FRONTEND_BASE_URL, Value: !If [HasCertificate, 'https://japx.app', !Sub 'http://${LoadBalancer.DNSName}']}
-            - {Name: BACKEND_BASE_URL, Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !Sub 'http://${LoadBalancer.DNSName}']}
+            - {Name: FRONTEND_BASE_URL, Value: !If [HasCertificate, 'https://japx.app', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]}
+            - {Name: BACKEND_BASE_URL, Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]}
           Secrets:
             - !If
               - UseRdsPostgres
@@ -536,10 +545,13 @@ Resources:
 
 Outputs:
   ApiUrl:
-    Description: Active JapX API URL (ALB HTTP DNS until CertificateArn is provided for api.japx.app)
-    Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !Sub 'http://${LoadBalancer.DNSName}']
+    Description: Active JapX API URL (custom domain when CertificateArn is set, otherwise API Gateway HTTPS URL)
+    Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]
+  ApiGatewayArn:
+    Description: Active AWS API Gateway resource ARN
+    Value: !Ref ApiGatewayArn
   LoadBalancerDnsName:
-    Description: ALB DNS name (connect directly in JapX app before api.japx.app DNS is ready)
+    Description: ALB DNS name (wire API Gateway r6j71u7crc integration / proxy target here)
     Value: !GetAtt LoadBalancer.DNSName
   EcsClusterName:
     Value: !Ref EcsCluster

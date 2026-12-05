@@ -69,6 +69,10 @@ object JapXCloudSessionStore {
         return normalizeBaseUrl(raw)
     }
 
+    fun apiGatewayArn(): String = BuildConfig.AWS_API_GATEWAY_ARN
+
+    fun awsRegion(): String = BuildConfig.AWS_REGION
+
     fun init(context: Context) {
         if (prefs != null) return
         val appContext = context.applicationContext

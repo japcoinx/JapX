@@ -17,17 +17,22 @@ android {
     applicationId = "com.aistudio.japx.rxtz"
     minSdk = 28
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "2.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    val defaultAwsApiUrl = "https://r6j71u7crc.execute-api.us-east-1.amazonaws.com"
+    val defaultAwsApiGatewayArn = "arn:aws:apigateway:us-east-1::/apis/r6j71u7crc"
     val configuredApiBaseUrl = ((project.findProperty("API_BASE_URL") as? String)
       ?: System.getenv("API_BASE_URL")
       ?: (project.findProperty("AWS_CLOUD_URL") as? String)
       ?: System.getenv("AWS_CLOUD_URL")
       ?: (project.findProperty("VIBELY_API_BASE_URL") as? String)
       ?: System.getenv("VIBELY_API_BASE_URL")
-      ?: "").trim()
+      ?: defaultAwsApiUrl).trim()
+    val configuredApiGatewayArn = ((project.findProperty("AWS_API_GATEWAY_ARN") as? String)
+      ?: System.getenv("AWS_API_GATEWAY_ARN")
+      ?: defaultAwsApiGatewayArn).trim()
     val normalizedApiBaseUrl = when {
       configuredApiBaseUrl.isBlank() -> ""
       configuredApiBaseUrl.endsWith("/") -> configuredApiBaseUrl
@@ -35,6 +40,8 @@ android {
     }
     buildConfigField("String", "API_BASE_URL", "\"$normalizedApiBaseUrl\"")
     buildConfigField("String", "VIBELY_API_BASE_URL", "\"$normalizedApiBaseUrl\"")
+    buildConfigField("String", "AWS_API_GATEWAY_ARN", "\"$configuredApiGatewayArn\"")
+    buildConfigField("String", "AWS_REGION", "\"us-east-1\"")
     buildConfigField("String", "TURNKEY_ORGANIZATION_ID", "\"6dd9f69d-a22e-47cc-b521-a80456520b08\"")
   }
 
@@ -99,7 +106,7 @@ dependencies {
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.lifecycle)
   implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.camera.video)
+  // implementation(libs.androidx.camera.video)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)

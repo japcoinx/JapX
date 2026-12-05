@@ -54,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -142,6 +143,35 @@ fun LivestreamScreen(
 
     BackHandler(enabled = broadcastRequested) {
         showEndConfirmDialog = true
+    }
+
+    val sharedCameraPreview = remember {
+        movableContentOf<Modifier, Boolean, Boolean> { previewModifier, liveFlag, mutedFlag ->
+            LivestreamCameraPreview(
+                modifier = previewModifier,
+                isLive = liveFlag,
+                isMuted = mutedFlag,
+                showBuiltInControls = true,
+                onCameraReady = { ready -> cameraReady = ready },
+                onRecordingStarted = {
+                    isLiveConfirmed = true
+                    chatMessages = chatMessages + ChatMessage(
+                        id = "sys_live_${System.currentTimeMillis()}",
+                        username = "Studio",
+                        message = "Camera stream & local MP4 replay recording started.",
+                        isSystem = true,
+                        color = Emerald400
+                    )
+                },
+                onRecordingFinalized = { uri, error ->
+                    isLiveConfirmed = false
+                    broadcastRequested = false
+                    savedReplayUri = uri
+                    replayError = error
+                    showSummaryDialog = true
+                }
+            )
+        }
     }
 
     LaunchedEffect(isLiveConfirmed) {
@@ -256,15 +286,13 @@ fun LivestreamScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Real CameraX live viewfinder before going live
-                LivestreamCameraPreview(
-                    modifier = Modifier
+                sharedCameraPreview(
+                    Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(20.dp)),
-                    isLive = false,
-                    isMuted = isMuted,
-                    showBuiltInControls = true,
-                    onCameraReady = { ready -> cameraReady = ready }
+                    false,
+                    isMuted
                 )
 
                 OutlinedTextField(
@@ -371,31 +399,12 @@ fun LivestreamScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
         } else {
-            // Live Broadcast Stage over real CameraX Preview + Recorder
+            // Live Broadcast Stage over real CameraX Preview + GPU MediaCodec Recorder
             Box(modifier = Modifier.fillMaxSize()) {
-                LivestreamCameraPreview(
-                    modifier = Modifier.fillMaxSize(),
-                    isLive = broadcastRequested,
-                    isMuted = isMuted,
-                    showBuiltInControls = true,
-                    onCameraReady = { ready -> cameraReady = ready },
-                    onRecordingStarted = {
-                        isLiveConfirmed = true
-                        chatMessages = chatMessages + ChatMessage(
-                            id = "sys_live_${System.currentTimeMillis()}",
-                            username = "Studio",
-                            message = "Camera stream & local MP4 replay recording started.",
-                            isSystem = true,
-                            color = Emerald400
-                        )
-                    },
-                    onRecordingFinalized = { uri, error ->
-                        isLiveConfirmed = false
-                        broadcastRequested = false
-                        savedReplayUri = uri
-                        replayError = error
-                        showSummaryDialog = true
-                    }
+                sharedCameraPreview(
+                    Modifier.fillMaxSize(),
+                    broadcastRequested,
+                    isMuted
                 )
 
                 // Top Live Status Scrim
