@@ -169,10 +169,13 @@ data class VideoItemDto(
     val authorHandle: String? = null,
     val authorUsername: String? = null,
     val authorAvatarUrl: String? = null,
+    val viewsCount: Int? = null,
+    val viewCount: Int? = null,
     val likesCount: Int? = null,
     val commentsCount: Int? = null,
     val sharesCount: Int? = null,
     val bookmarksCount: Int? = null,
+    val savesCount: Int? = null,
     val isLiked: Boolean? = null,
     val isBookmarked: Boolean? = null,
     val isFollowing: Boolean? = null,
@@ -183,6 +186,8 @@ data class VideoItemDto(
     fun resolvedVideoUrl(): String = playbackUrl?.takeIf { it.isNotBlank() } ?: videoUrl.orEmpty()
     fun resolvedProcessingState(): String =
         (processingStatus ?: status ?: "READY").uppercase()
+    fun resolvedViewsCount(): Int = viewsCount ?: viewCount ?: 0
+    fun resolvedSavesCount(): Int = bookmarksCount ?: savesCount ?: 0
 
     fun resolvedAuthorLabel(): String {
         val raw = listOfNotNull(
@@ -217,6 +222,66 @@ data class FeedPageResponse(
 
     fun resolvedNextCursor(): String? = nextCursor ?: cursor
 }
+
+@JsonClass(generateAdapter = false)
+data class EngagementStatsDto(
+    val publicId: String? = null,
+    val viewsCount: Int? = null,
+    val viewCount: Int? = null,
+    val likesCount: Int? = null,
+    val bookmarksCount: Int? = null,
+    val savesCount: Int? = null,
+    val sharesCount: Int? = null,
+    val commentsCount: Int? = null,
+    val isLiked: Boolean? = null,
+    val isBookmarked: Boolean? = null
+) {
+    fun resolvedViewsCount(): Int? = viewsCount ?: viewCount
+    fun resolvedSavesCount(): Int? = bookmarksCount ?: savesCount
+}
+
+@JsonClass(generateAdapter = false)
+data class PulseTopicDto(
+    val id: String = "",
+    val name: String = "",
+    val keywords: List<String> = emptyList(),
+    val hashtags: List<String> = emptyList(),
+    val growthRatePercent: Double = 0.0,
+    val geoRelevance: List<String> = emptyList(),
+    val isTrending: Boolean = false,
+    val postCount: Int = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class PulseTopicsResponse(
+    val topics: List<PulseTopicDto> = emptyList(),
+    val items: List<PulseTopicDto> = emptyList()
+) {
+    fun resolvedTopics(): List<PulseTopicDto> = topics.ifEmpty { items }
+}
+
+@JsonClass(generateAdapter = false)
+data class PulseEngagementRequest(
+    val publicId: String,
+    val watchedMs: Long? = null,
+    val durationMs: Long? = null,
+    val completionRate: Float? = null,
+    val replay: Boolean? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreatorPulseAnalyticsDto(
+    val creatorId: String = "",
+    val totalViews: Int = 0,
+    val totalLikes: Int = 0,
+    val totalSaves: Int = 0,
+    val totalShares: Int = 0,
+    val averageCompletionRate: Float = 0f,
+    val pulseScore: Int = 0,
+    val viralStage: Int = 1,
+    val trendingTopics: List<String> = emptyList(),
+    val eligibleRewardsJap: Double = 0.0
+)
 
 interface JapXCloudApi {
 
@@ -254,6 +319,58 @@ interface JapXCloudApi {
         @Query("size") size: Int = 10
     ): Response<ApiResponse<FeedPageResponse>>
 
+    // JapX Pulse V1 Backend Endpoints
+    @GET("api/v1/feed/for-you")
+    suspend fun getPulseForYouFeed(
+        @Query("cursor") cursor: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("size") size: Int = 10,
+        @Query("region") region: String? = null
+    ): Response<ApiResponse<FeedPageResponse>>
+
+    @GET("api/v1/feed/following")
+    suspend fun getPulseFollowingFeed(
+        @Query("cursor") cursor: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("size") size: Int = 10
+    ): Response<ApiResponse<FeedPageResponse>>
+
+    @GET("api/v1/feed/trending")
+    suspend fun getPulseTrendingFeed(
+        @Query("cursor") cursor: String? = null,
+        @Query("page") page: Int? = null,
+        @Query("size") size: Int = 10,
+        @Query("region") region: String? = null
+    ): Response<ApiResponse<FeedPageResponse>>
+
+    @GET("api/v1/topics")
+    suspend fun getPulseTopics(
+        @Query("region") region: String? = null
+    ): Response<ApiResponse<PulseTopicsResponse>>
+
+    @GET("api/v1/topics/{id}/posts")
+    suspend fun getPulseTopicPosts(
+        @Path("id") topicId: String,
+        @Query("page") page: Int? = null,
+        @Query("size") size: Int = 15,
+        @Query("region") region: String? = null
+    ): Response<ApiResponse<FeedPageResponse>>
+
+    @POST("api/v1/engagement/view")
+    suspend fun postPulseView(@Body body: PulseEngagementRequest): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/v1/engagement/like")
+    suspend fun postPulseLike(@Body body: PulseEngagementRequest): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/v1/engagement/save")
+    suspend fun postPulseSave(@Body body: PulseEngagementRequest): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/v1/engagement/share")
+    suspend fun postPulseShare(@Body body: PulseEngagementRequest): Response<ApiResponse<EngagementStatsDto>>
+
+    @GET("api/v1/creators/{id}/analytics")
+    suspend fun getPulseCreatorAnalytics(@Path("id") creatorId: String): Response<ApiResponse<CreatorPulseAnalyticsDto>>
+
     @POST("api/videos/upload/presign")
     suspend fun presignVideoUpload(@Body body: VideoPresignRequest): Response<ApiResponse<PresignedUploadResponse>>
 
@@ -277,4 +394,16 @@ interface JapXCloudApi {
 
     @GET("api/videos/{publicId}")
     suspend fun getVideo(@Path("publicId") publicId: String): Response<ApiResponse<VideoItemDto>>
+
+    @POST("api/videos/{publicId}/view")
+    suspend fun recordVideoView(@Path("publicId") publicId: String): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/videos/{publicId}/like")
+    suspend fun toggleVideoLike(@Path("publicId") publicId: String): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/videos/{publicId}/bookmark")
+    suspend fun toggleVideoBookmark(@Path("publicId") publicId: String): Response<ApiResponse<EngagementStatsDto>>
+
+    @POST("api/videos/{publicId}/share")
+    suspend fun recordVideoShare(@Path("publicId") publicId: String): Response<ApiResponse<EngagementStatsDto>>
 }

@@ -163,10 +163,8 @@ object TurnkeyWalletManager {
         }
     }
 
-    private fun isWalletBackendReady(): Boolean {
-        val id = BuildConfig.TURNKEY_AUTH_PROXY_CONFIG_ID.trim()
-        return id.isNotEmpty() && !id.startsWith("REPLACE_WITH_")
-    }
+    private fun isWalletBackendReady(): Boolean =
+        TurnkeyAuthConfigResolver.resolve().isReady
 
     suspend fun sendEmailOtp(email: String): Result<String> {
         val cleaned = email.trim()

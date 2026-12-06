@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.japx.rxtz",
+      "sha256_cert_fingerprints": [
+        "E7:BE:FC:E0:C5:71:EC:D7:3A:0B:4C:42:13:F3:A4:01:02:A0:38:A9:E2:74:2A:F1:81:B1:22:CD:6E:04:3D:35"
+      ]
+    }
+  }
+]

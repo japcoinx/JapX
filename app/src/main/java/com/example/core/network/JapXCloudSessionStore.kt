@@ -69,20 +69,27 @@ object JapXCloudSessionStore {
         return normalizeBaseUrl(raw)
     }
 
-    fun apiGatewayArn(): String = BuildConfig.AWS_API_GATEWAY_ARN
-
-    fun awsRegion(): String = BuildConfig.AWS_REGION
-
     fun init(context: Context) {
         if (prefs != null) return
         val appContext = context.applicationContext
         val sp = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs = sp
 
-        val storedUrl = sp.getString(PREF_API_BASE_URL, null)
-            ?.takeIf { isValidApiBaseUrl(it) }
-            ?.let(::normalizeBaseUrl)
-            ?: defaultBaseUrl()
+        val rawStored = sp.getString(PREF_API_BASE_URL, null)
+        val storedUrl = when {
+            rawStored != null && (
+                rawStored.contains("r6j71u7crc.execute-api", ignoreCase = true) ||
+                    rawStored.contains(".elb.amazonaws.com", ignoreCase = true)
+                ) -> {
+                val upgraded = defaultBaseUrl()
+                sp.edit().putString(PREF_API_BASE_URL, upgraded).apply()
+                upgraded
+            }
+            else -> rawStored
+                ?.takeIf { isValidApiBaseUrl(it) }
+                ?.let(::normalizeBaseUrl)
+                ?: defaultBaseUrl()
+        }
         _apiBaseUrlFlow.value = storedUrl
 
         val encryptedToken = sp.getString(PREF_TOKEN_ENC, null)
@@ -123,7 +130,7 @@ object JapXCloudSessionStore {
         require(cleanToken.isNotBlank()) { "Session token cannot be blank." }
         val normalizedUrl = if (apiBaseUrl.isNotBlank()) {
             require(isValidApiBaseUrl(apiBaseUrl)) {
-                "Enter a valid AWS Cloud URL (e.g. https://...amazonaws.com or http://...elb.amazonaws.com)."
+                "Unable to connect to JapX Cloud. Please try again later."
             }
             normalizeBaseUrl(apiBaseUrl)
         } else {
@@ -166,7 +173,7 @@ object JapXCloudSessionStore {
         }
         val normalized = normalizeBaseUrl(trimmed)
         require(isValidApiBaseUrl(normalized)) {
-            "Enter a valid AWS Cloud URL (e.g. https://...amazonaws.com or http://...elb.amazonaws.com)."
+            "Unable to connect to JapX Cloud. Please try again later."
         }
         _apiBaseUrlFlow.value = normalized
         _sessionFlow.value = _sessionFlow.value?.copy(apiBaseUrl = normalized)

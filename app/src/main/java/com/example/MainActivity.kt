@@ -56,12 +56,16 @@ import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
+import android.content.Intent
 import com.example.core.ai.configureAppCheck
 
 class MainActivity : ComponentActivity() {
+    private val pendingDeepLinkUri = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        pendingDeepLinkUri.value = intent?.dataString
         enableEdgeToEdge()
         com.example.core.data.ThemeManager.init(this)
         setContent {
@@ -72,10 +76,20 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalThemeMode provides themeModeState) {
                 MyApplicationTheme {
-                    MainScreen()
+                    MainScreen(
+                        pendingDeepLinkUri = pendingDeepLinkUri.value,
+                        onDeepLinkConsumed = { pendingDeepLinkUri.value = null }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        configureAppCheck(this, intent)
+        pendingDeepLinkUri.value = intent.dataString
     }
 }
 
@@ -87,7 +101,10 @@ sealed class BottomNavItem(val page: Int, val icon: ImageVector, val label: Stri
 }
 
 @Composable
-fun MainScreen() {
+fun MainScreen(
+    pendingDeepLinkUri: String? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val navController = rememberNavController()
     val pagerState = rememberPagerState(pageCount = { 4 })
     val coroutineScope = rememberCoroutineScope()
@@ -136,7 +153,12 @@ fun MainScreen() {
         }
     ) { innerPadding ->
         androidx.compose.foundation.layout.Box(modifier = Modifier.padding(innerPadding).fillMaxSize()) {
-            AppNavigation(navController = navController, pagerState = pagerState)
+            AppNavigation(
+                navController = navController,
+                pagerState = pagerState,
+                pendingDeepLinkUri = pendingDeepLinkUri,
+                onDeepLinkConsumed = onDeepLinkConsumed
+            )
         }
     }
 }

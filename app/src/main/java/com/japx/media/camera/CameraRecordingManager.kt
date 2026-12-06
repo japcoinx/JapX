@@ -73,19 +73,21 @@ class CameraRecordingManager {
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglConfig: EGLConfig? = null
     private var dummyPbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    @Volatile private var supportsPresentationTime = false
 
     private var previewEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var previewSurface: Surface? = null
-    private var previewWidth = 0
-    private var previewHeight = 0
+    @Volatile private var previewWidth = 0
+    @Volatile private var previewHeight = 0
 
     private var oesTextureId = 0
     private var cameraSurfaceTexture: SurfaceTexture? = null
     private var cameraInputSurface: Surface? = null
-    private var streamWidth = 1280
-    private var streamHeight = 720
-    private var sensorRotationDegrees = 90
-    private var isFrontMirror = false
+    @Volatile private var streamWidth = 1280
+    @Volatile private var streamHeight = 720
+    @Volatile private var sensorRotationDegrees = 90
+    @Volatile private var isFrontMirror = false
+    @Volatile private var mirrorFrontRecording = false
     @Volatile private var useFitFraming = false
     @Volatile private var activeFilterMode = StudioFilterPreset.NATURAL.filterMode
     @Volatile private var activeFilterIntensity = 1.0f
@@ -145,8 +147,12 @@ class CameraRecordingManager {
     }
 
     fun updateTransformInfo(rotationDegrees: Int, frontMirror: Boolean) {
-        sensorRotationDegrees = rotationDegrees
+        sensorRotationDegrees = ((rotationDegrees % 360) + 360) % 360
         isFrontMirror = frontMirror
+    }
+
+    fun updateMirrorFrontRecording(mirror: Boolean) {
+        mirrorFrontRecording = mirror
     }
 
     fun setPreviewTexture(surfaceTexture: SurfaceTexture?, width: Int, height: Int) {
@@ -196,7 +202,16 @@ class CameraRecordingManager {
     }
 
     fun resizePreview(width: Int, height: Int) {
-        if (width > 0 && height > 0) {
+        if (width <= 0 || height <= 0) return
+        val handler = glHandler
+        if (handler != null) {
+            handler.post {
+                synchronized(glLock) {
+                    previewWidth = width
+                    previewHeight = height
+                }
+            }
+        } else {
             previewWidth = width
             previewHeight = height
         }
@@ -250,9 +265,12 @@ class CameraRecordingManager {
         ensureGlThread()
         val handler = glHandler ?: return false
 
-        val isLandscapeStream = (sensorRotationDegrees % 180 == 0) && streamWidth > streamHeight
-        val targetW = if (isLandscapeStream) preset.longSide else preset.shortSide
-        val targetH = if (isLandscapeStream) preset.shortSide else preset.longSide
+        val (targetW, targetH) = CameraShootingSettings.computeTargetEncoderDimensions(
+            streamWidth = streamWidth,
+            streamHeight = streamHeight,
+            rotationDegrees = sensorRotationDegrees,
+            preset = preset
+        )
         val effectiveBitrate = max(if (bitrateOverride > 0) bitrateOverride else preset.bitrate, 5_000_000)
 
         val latch = CountDownLatch(1)
@@ -365,7 +383,10 @@ class CameraRecordingManager {
                             eglContext = EGL14.EGL_NO_CONTEXT
                         }
                         eglConfig = null
-                        EGL14.eglTerminate(eglDisplay)
+                        supportsPresentationTime = false
+                        // Never call eglTerminate(EGL_DEFAULT_DISPLAY): it is shared process-wide
+                        // with HWUI RenderThread, Compose, and Media3/ExoPlayer.
+                        EGL14.eglReleaseThread()
                         eglDisplay = EGL14.EGL_NO_DISPLAY
                     }
                 }
@@ -413,9 +434,11 @@ class CameraRecordingManager {
                         targetWidth = session.encWidth,
                         targetHeight = session.encHeight,
                         fitCenter = useFitFraming,
-                        mirrorHorizontal = isFrontMirror
+                        mirrorHorizontal = isFrontMirror && mirrorFrontRecording
                     )
-                    EGLExt.eglPresentationTimeANDROID(eglDisplay, encEglSurf, frameNs)
+                    if (supportsPresentationTime) {
+                        EGLExt.eglPresentationTimeANDROID(eglDisplay, encEglSurf, frameNs)
+                    }
                     EGL14.eglSwapBuffers(eglDisplay, encEglSurf)
                     session.drainAndReport(frameNs)
                 }
@@ -433,29 +456,15 @@ class CameraRecordingManager {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        val uprightW = if (sensorRotationDegrees % 180 != 0) streamHeight else streamWidth
-        val uprightH = if (sensorRotationDegrees % 180 != 0) streamWidth else streamHeight
-        val frameAspect = uprightW.toFloat() / uprightH.coerceAtLeast(1).toFloat()
-        val targetAspect = targetWidth.toFloat() / targetHeight.coerceAtLeast(1).toFloat()
-
-        var sx = 1f
-        var sy = 1f
-        if (fitCenter) {
-            if (frameAspect > targetAspect) {
-                sy = targetAspect / frameAspect
-            } else {
-                sx = frameAspect / targetAspect
-            }
-        } else {
-            if (frameAspect > targetAspect) {
-                sx = frameAspect / targetAspect
-            } else {
-                sy = targetAspect / frameAspect
-            }
-        }
-        if (mirrorHorizontal) {
-            sx = -sx
-        }
+        val (sx, sy) = CameraShootingSettings.computeViewportScale(
+            streamWidth = streamWidth,
+            streamHeight = streamHeight,
+            rotationDegrees = sensorRotationDegrees,
+            targetWidth = targetWidth,
+            targetHeight = targetHeight,
+            fitCenter = fitCenter,
+            mirrorHorizontal = mirrorHorizontal
+        )
 
         Matrix.setIdentityM(scaleMatrix, 0)
         Matrix.scaleM(scaleMatrix, 0, sx, sy, 1f)
@@ -507,6 +516,10 @@ class CameraRecordingManager {
         val version = IntArray(2)
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) return
 
+        val eglExts = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty()
+        val supportsRecordable = eglExts.contains("EGL_ANDROID_recordable")
+        supportsPresentationTime = eglExts.contains("EGL_ANDROID_presentation_time")
+
         val recordableWindowPbufferAttrs = intArrayOf(
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
@@ -536,10 +549,20 @@ class CameraRecordingManager {
             0x3142, 1, // EGL_RECORDABLE_ANDROID
             EGL14.EGL_NONE
         )
+        val windowOnlyAttrs = intArrayOf(
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+            EGL14.EGL_NONE
+        )
 
-        val unifiedCfg = chooseConfig(display, recordableWindowPbufferAttrs)
+        val unifiedCfg = (if (supportsRecordable) chooseConfig(display, recordableWindowPbufferAttrs) else null)
             ?: chooseConfig(display, previewWindowPbufferAttrs)
-            ?: chooseConfig(display, recordableWindowOnlyAttrs)
+            ?: (if (supportsRecordable) chooseConfig(display, recordableWindowOnlyAttrs) else null)
+            ?: chooseConfig(display, windowOnlyAttrs)
             ?: return
 
         val ctx = EGL14.eglCreateContext(
@@ -550,7 +573,7 @@ class CameraRecordingManager {
             0
         )
         if (ctx == EGL14.EGL_NO_CONTEXT) {
-            EGL14.eglTerminate(display)
+            EGL14.eglGetError()
             return
         }
 
@@ -562,6 +585,7 @@ class CameraRecordingManager {
                 0
             )
         }.getOrElse { EGL14.EGL_NO_SURFACE }
+        EGL14.eglGetError()
         eglDisplay = display
         eglConfig = unifiedCfg
         eglContext = ctx
@@ -572,6 +596,7 @@ class CameraRecordingManager {
         val configs = arrayOfNulls<EGLConfig>(1)
         val numConfigs = IntArray(1)
         if (!EGL14.eglChooseConfig(display, attrs, 0, configs, 0, 1, numConfigs, 0)) {
+            EGL14.eglGetError()
             return null
         }
         return if (numConfigs[0] > 0) configs[0] else null
@@ -746,16 +771,19 @@ class CameraRecordingManager {
                     }
                     val vCaps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
                     if (vCaps != null && !vCaps.isSizeSupported(encWidth, encHeight)) {
-                        val widthAlign = vCaps.widthAlignment.coerceAtLeast(2)
-                        val heightAlign = vCaps.heightAlignment.coerceAtLeast(2)
-                        val clampedW = ((encWidth / widthAlign) * widthAlign)
-                            .coerceIn(vCaps.supportedWidths.lower, vCaps.supportedWidths.upper)
-                        val clampedH = ((encHeight / heightAlign) * heightAlign)
-                            .coerceIn(vCaps.supportedHeights.lower, vCaps.supportedHeights.upper)
-                        if (vCaps.isSizeSupported(clampedW, clampedH)) {
-                            encWidth = clampedW
-                            encHeight = clampedH
-                        }
+                        val (resolvedW, resolvedH) = CameraShootingSettings.clampEncoderSizePreservingAspect(
+                            desiredWidth = encWidth,
+                            desiredHeight = encHeight,
+                            minWidth = vCaps.supportedWidths.lower,
+                            maxWidth = vCaps.supportedWidths.upper,
+                            minHeight = vCaps.supportedHeights.lower,
+                            maxHeight = vCaps.supportedHeights.upper,
+                            widthAlignment = vCaps.widthAlignment,
+                            heightAlignment = vCaps.heightAlignment,
+                            isSupported = { w, h -> vCaps.isSizeSupported(w, h) }
+                        )
+                        encWidth = resolvedW
+                        encHeight = resolvedH
                     }
 
                     val baseFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encWidth, encHeight).apply {
@@ -769,9 +797,10 @@ class CameraRecordingManager {
                     }
                     val configuredHigh = runCatching {
                         val avcCaps = codec.codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
-                        val supportsHigh = avcCaps.profileLevels.any {
-                            it.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
-                        }
+                        val highLevel = avcCaps.profileLevels
+                            .filter { it.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileHigh }
+                            .maxByOrNull { it.level }
+                            ?.level
                         val supportsVbr = avcCaps.encoderCapabilities?.isBitrateModeSupported(
                             MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
                         ) == true
@@ -789,9 +818,9 @@ class CameraRecordingManager {
                                     MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR
                                 )
                             }
-                            if (supportsHigh) {
+                            if (highLevel != null) {
                                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
-                                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
+                                setInteger(MediaFormat.KEY_LEVEL, highLevel)
                             }
                         }
                         codec.configure(highFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -895,15 +924,23 @@ class CameraRecordingManager {
             var recorder: AudioRecord? = null
             var aacCodec: MediaCodec? = null
             return try {
-                recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    channelConfig,
-                    audioFormat,
-                    maxOf(minBuf * 2, AUDIO_FRAME_BYTES * 4)
+                val bufBytes = maxOf(minBuf * 2, AUDIO_FRAME_BYTES * 4)
+                val sources = intArrayOf(
+                    MediaRecorder.AudioSource.CAMCORDER,
+                    MediaRecorder.AudioSource.MIC
                 )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    recorder.release()
+                for (source in sources) {
+                    val candidateRecorder = runCatching {
+                        AudioRecord(source, sampleRate, channelConfig, audioFormat, bufBytes)
+                    }.getOrNull()
+                    if (candidateRecorder != null && candidateRecorder.state == AudioRecord.STATE_INITIALIZED) {
+                        recorder = candidateRecorder
+                        break
+                    } else {
+                        runCatching { candidateRecorder?.release() }
+                    }
+                }
+                if (recorder == null) {
                     return false
                 }
                 val aacFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
@@ -1252,6 +1289,13 @@ class CameraRecordingManager {
                 info.isEncoder && info.supportedTypes.any {
                     it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true)
                 }
+            }.sortedBy { info ->
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    if (info.isSoftwareOnly) 1 else 0
+                } else {
+                    val lower = info.name.lowercase()
+                    if (lower.startsWith("omx.google.") || lower.startsWith("c2.android.")) 1 else 0
+                }
             }
             return encoders.firstOrNull { info ->
                 runCatching {
@@ -1259,6 +1303,11 @@ class CameraRecordingManager {
                     val supportsSurface = MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface in caps.colorFormats
                     val supportsSize = caps.videoCapabilities?.isSizeSupported(width, height) ?: true
                     supportsSurface && supportsSize
+                }.getOrDefault(false)
+            } ?: encoders.firstOrNull { info ->
+                runCatching {
+                    val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC)
+                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface in caps.colorFormats
                 }.getOrDefault(false)
             } ?: encoders.firstOrNull()
         }

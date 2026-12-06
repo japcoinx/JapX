@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -788,12 +789,13 @@ fun VibelyTopBar(
     onTabChanged: (com.example.services.video.FeedTab) -> Unit,
     onSearchTap: () -> Unit,
     onLiveTap: () -> Unit,
+    onPulseTap: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -819,29 +821,31 @@ fun VibelyTopBar(
             }
         }
 
-        Row(
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
         ) {
-            com.example.services.video.FeedTab.entries.forEach { tab ->
+            items(com.example.services.video.FeedTab.entries) { tab ->
                 val selected = tab == activeTab
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clickable { onTabChanged(tab) }
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .padding(horizontal = 3.dp, vertical = 6.dp)
                         .testTag("vibely_tab_${tab.name.lowercase()}")
                 ) {
                     Text(
                         text = tab.label,
                         color = if (selected) Color.White else Color.White.copy(alpha = 0.62f),
-                        fontSize = 15.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                        maxLines = 1
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
-                            .width(26.dp)
+                            .width(22.dp)
                             .height(2.5.dp)
                             .clip(RoundedCornerShape(1.5.dp))
                             .background(if (selected) Color.White else Color.Transparent)
@@ -850,18 +854,38 @@ fun VibelyTopBar(
             }
         }
 
-        IconButton(
-            onClick = onSearchTap,
-            modifier = Modifier
-                .size(48.dp)
-                .testTag("vibely_search_button")
-        ) {
-            Icon(
-                imageVector = androidx.compose.material.icons.Icons.Default.Search,
-                contentDescription = "Search videos",
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Gold500.copy(alpha = 0.20f))
+                    .border(1.dp, Gold400.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
+                    .clickable { onPulseTap() }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .testTag("vibely_pulse_button")
+            ) {
+                Text(
+                    text = "PULSE",
+                    color = Gold400,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp
+                )
+            }
+
+            IconButton(
+                onClick = onSearchTap,
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("vibely_search_button")
+            ) {
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Default.Search,
+                    contentDescription = "Search videos",
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
@@ -1149,13 +1173,61 @@ fun VibelyMusicDisc(
 }
 
 @Composable
+fun EngagementItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    count: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White
+) {
+    Row(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.36f), RoundedCornerShape(999.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = "${com.example.core.data.formatCompactCount(count)} $label",
+            color = Color.White,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun VibelyVideoInfo(
     video: VideoModel,
     onAuthorClick: () -> Unit,
     onHashtagClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onHideClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    post: com.example.services.video.PostEngagement = com.example.services.video.PostEngagement(
+        viewsCount = video.viewsCount,
+        likesCount = video.likesCount,
+        savesCount = video.savesCount,
+        sharesCount = video.sharesCount,
+        isLiked = video.isLiked,
+        isSaved = video.isBookmarked,
+        isCloudSynced = video.publicId != null
+    )
 ) {
     val cleanHandle = if (video.authorName.startsWith("@")) video.authorName else "@${video.authorName}"
+    val classifiedTopic = remember(video.id, video.description, video.topic) {
+        com.example.core.pulse.JapXTopicsEngine.classifyContent(
+            description = video.description,
+            explicitTopic = video.topic
+        ).primaryTopic
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -1189,11 +1261,29 @@ fun VibelyVideoInfo(
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = video.topic,
+                    text = classifiedTopic.name,
                     color = Gold400,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
+            }
+            if (onHideClick != null) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.42f), RoundedCornerShape(6.dp))
+                        .clickable { onHideClick() }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("hide_post_chip_${video.id}")
+                ) {
+                    Text(
+                        text = "Hide",
+                        color = Slate300,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
 
@@ -1203,6 +1293,28 @@ fun VibelyVideoInfo(
                 textColor = Color.White.copy(alpha = 0.95f),
                 hashtagColor = Gold400,
                 onHashtagClick = onHashtagClick
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            EngagementItem(
+                icon = Icons.Default.Visibility,
+                count = post.viewsCount,
+                label = "Views"
+            )
+
+            EngagementItem(
+                icon = Icons.Default.Favorite,
+                count = post.likesCount,
+                label = "Likes"
+            )
+
+            EngagementItem(
+                icon = Icons.Default.Bookmark,
+                count = post.savesCount,
+                label = "Saves"
             )
         }
 

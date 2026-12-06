@@ -4,8 +4,10 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.SurfaceTexture
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.provider.MediaStore
+import android.view.Surface
 import android.view.TextureView
 import android.view.ViewGroup
 import android.widget.Toast
@@ -28,6 +30,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,6 +48,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -148,6 +152,7 @@ fun CameraPreview(
     var focusRingOffset by remember { mutableStateOf<Offset?>(null) }
     var bindTrigger by remember { mutableIntStateOf(0) }
     var isTextureReady by remember { mutableStateOf(false) }
+    var showExposureControls by remember { mutableStateOf(false) }
 
     var pendingSystemUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSystemFile by remember { mutableStateOf<File?>(null) }
@@ -195,6 +200,8 @@ fun CameraPreview(
 
                 override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
                     cameraController.recordingManager.resizePreview(width, height)
+                    val rot = display?.rotation ?: Surface.ROTATION_0
+                    cameraController.updateDisplayRotation(rot)
                 }
 
                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -248,8 +255,19 @@ fun CameraPreview(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(context) {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val displayListener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                val rot = textureView.display?.rotation ?: return
+                cameraController.updateDisplayRotation(rot)
+            }
+        }
+        displayManager?.registerDisplayListener(displayListener, null)
         onDispose {
+            displayManager?.unregisterDisplayListener(displayListener)
             cameraController.releaseCameraOnly()
         }
     }
@@ -310,7 +328,7 @@ fun CameraPreview(
                     }
                     .pointerInput(camState.minZoomRatio, camState.maxZoomRatio) {
                         detectTransformGestures { _, _, zoom, _ ->
-                            cameraController.setZoomRatio(camState.zoomRatio * zoom)
+                            cameraController.zoomBy(zoom)
                         }
                     }
             ) {
@@ -548,7 +566,9 @@ fun CameraPreview(
                     if (camState.isStabilizationActive) add("Stabilized")
                 }
                 Row(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -602,6 +622,85 @@ fun CameraPreview(
                             color = if (camState.useFitFraming) Gold400 else Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (camState.useFrontCamera) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(
+                                    1.dp,
+                                    if (camState.mirrorFrontRecording) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable { cameraController.toggleMirrorFrontRecording() }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("camera_mirror_toggle")
+                        ) {
+                            Text(
+                                text = if (camState.mirrorFrontRecording) "Mirror Save" else "Normal Save",
+                                color = if (camState.mirrorFrontRecording) Gold400 else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (camState.exposureMaxIndex > camState.exposureMinIndex) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.58f))
+                                .border(
+                                    1.dp,
+                                    if (showExposureControls || camState.exposureIndex != 0) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable { showExposureControls = !showExposureControls }
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                .testTag("camera_exposure_toggle")
+                        ) {
+                            val evLabel = if (camState.exposureIndex == 0) "EV 0" else if (camState.exposureIndex > 0) "EV +${camState.exposureIndex}" else "EV ${camState.exposureIndex}"
+                            Text(
+                                text = evLabel,
+                                color = if (showExposureControls || camState.exposureIndex != 0) Gold400 else Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+
+                if (showExposureControls && camState.exposureMaxIndex > camState.exposureMinIndex) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Exposure ${if (camState.exposureIndex > 0) "+${camState.exposureIndex}" else "${camState.exposureIndex}"}",
+                            color = Gold400,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.width(86.dp)
+                        )
+                        Slider(
+                            value = camState.exposureIndex.toFloat(),
+                            onValueChange = { cameraController.setExposureIndex(kotlin.math.round(it).toInt()) },
+                            valueRange = camState.exposureMinIndex.toFloat()..camState.exposureMaxIndex.toFloat(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("camera_exposure_slider"),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Gold400,
+                                activeTrackColor = Gold500,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
+                            )
                         )
                     }
                 }

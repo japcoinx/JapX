@@ -81,7 +81,7 @@ object JapXCloudApiClient {
     fun api(baseUrl: String = JapXCloudSessionStore.currentBaseUrl()): JapXCloudApi {
         val normalized = JapXCloudSessionStore.normalizeBaseUrl(baseUrl)
         require(JapXCloudSessionStore.isValidApiBaseUrl(normalized)) {
-            "Connect your AWS Cloud Server URL first in Settings or Media Studio."
+            "JapX Cloud service is currently unavailable."
         }
         val existing = cachedApi
         if (existing != null && cachedBaseUrl == normalized) {
@@ -107,7 +107,7 @@ object JapXCloudApiClient {
     fun api(baseUrl: String, tokenProvider: () -> String): JapXCloudApi {
         val normalized = JapXCloudSessionStore.normalizeBaseUrl(baseUrl)
         require(JapXCloudSessionStore.isValidApiBaseUrl(normalized)) {
-            "Connect your AWS Cloud Server URL first in Settings or Media Studio."
+            "JapX Cloud service is currently unavailable."
         }
         val scopedClient = directStorageClient.newBuilder()
             .addInterceptor(
@@ -145,10 +145,10 @@ object JapXCloudApiClient {
     suspend fun checkHealth(baseUrl: String = JapXCloudSessionStore.currentBaseUrl()): Result<HealthResponse> =
         runCatching {
             val normalized = JapXCloudSessionStore.setApiBaseUrl(baseUrl)
-            require(normalized.isNotBlank()) { "Enter your AWS Cloud Server URL first." }
+            require(normalized.isNotBlank()) { "JapX Cloud service is not configured." }
             val response = api(normalized).health()
             if (!response.isSuccessful) {
-                error("AWS Server health check failed (HTTP ${response.code()})")
+                error("JapX Cloud health check failed (HTTP ${response.code()})")
             }
             response.body() ?: HealthResponse(status = "UP")
         }

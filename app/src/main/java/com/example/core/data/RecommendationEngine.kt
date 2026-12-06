@@ -1,32 +1,46 @@
 package com.example.core.data
 
+import com.example.core.pulse.JapXPulseEngine
+import com.example.core.pulse.PulseRankedItem
 import com.example.services.video.VideoModel
 
+/**
+ * Delegates feed ranking to JapX Pulse V1 (hybrid 40/20/15/15/10 allocation,
+ * multi-signal quality scoring, strong new-creator boost, and negative feedback filtering).
+ */
 object RecommendationEngine {
-    
-    fun rankVideos(videos: List<VideoModel>, preferences: Map<String, Float>): List<VideoModel> {
-        if (preferences.isEmpty()) return videos.shuffled() // Randomize if no history
-        
-        return videos.sortedByDescending { video ->
-            calculateScore(video, preferences)
-        }
+
+    fun rankVideos(
+        videos: List<VideoModel>,
+        preferences: Map<String, Float>,
+        followedAuthors: Set<String> = emptySet(),
+        hiddenVideoIds: Set<String> = InteractionManager.hiddenVideoIds.value,
+        regionFilter: String = "Global"
+    ): List<VideoModel> {
+        if (videos.isEmpty()) return emptyList()
+        return rankWithPulse(
+            videos = videos,
+            preferences = preferences,
+            followedAuthors = followedAuthors,
+            hiddenVideoIds = hiddenVideoIds,
+            regionFilter = regionFilter
+        ).map { it.video }
     }
-    
-    private fun calculateScore(video: VideoModel, preferences: Map<String, Float>): Float {
-        var score = 0f
-        
-        // Base score for recency/randomness could be added here
-        
-        // Check author preference
-        val authorKey = "author:${video.authorName}"
-        score += preferences.getOrDefault(authorKey, 0f)
-        
-        // Check keywords
-        val words = video.description.lowercase().split(Regex("\\W+")).filter { it.length > 3 }
-        words.forEach { word ->
-            score += preferences.getOrDefault("kw:$word", 0f)
-        }
-        
-        return score
+
+    fun rankWithPulse(
+        videos: List<VideoModel>,
+        preferences: Map<String, Float>,
+        followedAuthors: Set<String> = emptySet(),
+        hiddenVideoIds: Set<String> = InteractionManager.hiddenVideoIds.value,
+        regionFilter: String = "Global"
+    ): List<PulseRankedItem> {
+        return JapXPulseEngine.buildHybridPulseFeed(
+            videos = videos,
+            preferences = preferences,
+            followedAuthors = followedAuthors,
+            hiddenVideoIds = hiddenVideoIds,
+            regionFilter = regionFilter,
+            interactionCount = InteractionManager.interactions.value.size
+        )
     }
 }

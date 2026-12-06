@@ -118,6 +118,7 @@ fun FeedScreen(
     onMessageCreator: (String) -> Unit = {},
     onNavigateToUserProfile: (String) -> Unit = {},
     onNavigateToLivestream: () -> Unit = {},
+    onNavigateToPulse: () -> Unit = {},
     onHashtagClick: (String) -> Unit = {},
     onUploadVideo: () -> Unit = {},
     onRecordVideo: () -> Unit = {},
@@ -155,7 +156,10 @@ fun FeedScreen(
     var selectedTopic by remember { mutableStateOf("All") }
     var searchQuery by remember { mutableStateOf<String?>(null) }
 
-    // Optimistic per-video UI overrides mirrored smoothly to Room for seeded & paged items
+    var hasCloudFeed by remember { mutableStateOf(false) }
+    val cloudEngagementMap by com.example.services.video.CloudEngagementSync.engagementMap.collectAsState()
+
+    // Optimistic per-video UI overrides mirrored smoothly to Room & AWS backend
     val likedStateMap = remember { mutableStateMapOf<String, Boolean>() }
     val likesCountMap = remember { mutableStateMapOf<String, Int>() }
     val bookmarkedStateMap = remember { mutableStateMapOf<String, Boolean>() }
@@ -163,11 +167,24 @@ fun FeedScreen(
     val sharesCountMap = remember { mutableStateMapOf<String, Int>() }
     val followAuthorMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    val combinedVideos = remember(dbVideos, extraVideos) {
-        val seenIds = dbVideos.map { it.id }.toHashSet()
-        val seenPublicIds = dbVideos.mapNotNull { it.publicId }.toHashSet()
-        dbVideos + extraVideos.filter { item ->
-            item.id !in seenIds && (item.publicId == null || item.publicId !in seenPublicIds)
+    val combinedVideos = remember(dbVideos, extraVideos, hasCloudFeed) {
+        if (hasCloudFeed) {
+            val localDrafts = dbVideos.filter { it.isUserUploaded && it.publicId == null }
+            val seenIds = localDrafts.map { it.id }.toHashSet()
+            val seenPublicIds = localDrafts.mapNotNull { it.publicId }.toHashSet()
+            val cloudItems = extraVideos.filter { item ->
+                item.id !in seenIds && (item.publicId == null || item.publicId !in seenPublicIds)
+            }
+            val uploadedSynced = dbVideos.filter {
+                it.isUserUploaded && it.publicId != null && it.publicId !in cloudItems.mapNotNullTo(HashSet()) { c -> c.publicId }
+            }
+            localDrafts + uploadedSynced + cloudItems
+        } else {
+            val seenIds = dbVideos.map { it.id }.toHashSet()
+            val seenPublicIds = dbVideos.mapNotNull { it.publicId }.toHashSet()
+            dbVideos + extraVideos.filter { item ->
+                item.id !in seenIds && (item.publicId == null || item.publicId !in seenPublicIds)
+            }
         }
     }
 
@@ -177,29 +194,54 @@ fun FeedScreen(
         }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(5).map { it.key }
     }
 
+    val hiddenVideoIds by InteractionManager.hiddenVideoIds.collectAsState()
+
     val filteredVideos = remember(
         combinedVideos,
         activeTab,
         searchQuery,
         selectedTopic,
-        followAuthorMap.toMap()
+        followAuthorMap.toMap(),
+        hiddenVideoIds
     ) {
-        combinedVideos.filter { video ->
+        val visible = combinedVideos.filterNot { it.id in hiddenVideoIds }
+        val filtered = visible.filter { video ->
             val followingNow = followAuthorMap[video.authorName] ?: video.isFollowingAuthor
             val matchesTab = when (activeTab) {
                 FeedTab.FOR_YOU -> true
+                FeedTab.TRENDING -> true
                 FeedTab.FOLLOWING -> followingNow || video.isUserUploaded
                 FeedTab.FRIENDS -> video.isVerified || followingNow || video.isUserUploaded
             }
+            val classifiedTopic = com.example.core.pulse.JapXTopicsEngine.classifyContent(
+                description = video.description,
+                explicitTopic = video.topic
+            ).primaryTopic
             val matchesTopic = selectedTopic == "All" ||
                 video.topic.equals(selectedTopic, ignoreCase = true) ||
+                classifiedTopic.name.contains(selectedTopic, ignoreCase = true) ||
                 video.description.contains("#$selectedTopic", ignoreCase = true)
             val q = searchQuery
             val matchesQuery = q.isNullOrEmpty() ||
                 video.description.contains(q, ignoreCase = true) ||
                 video.authorName.contains(q, ignoreCase = true) ||
-                video.topic.contains(q, ignoreCase = true)
+                video.topic.contains(q, ignoreCase = true) ||
+                classifiedTopic.name.contains(q, ignoreCase = true)
             matchesTab && matchesTopic && matchesQuery
+        }
+        val prefs = InteractionManager.getUserPreferences()
+        when (activeTab) {
+            FeedTab.FOR_YOU -> com.example.core.data.RecommendationEngine.rankVideos(
+                videos = filtered,
+                preferences = prefs,
+                followedAuthors = followAuthorMap.filterValues { it }.keys,
+                hiddenVideoIds = hiddenVideoIds
+            )
+            FeedTab.TRENDING -> filtered.sortedByDescending { video ->
+                val (signals, _) = com.example.core.pulse.JapXPulseEngine.deriveSignals(video, prefs)
+                com.example.core.pulse.JapXPulseEngine.calculateJapXPulseScore(signals)
+            }
+            else -> filtered
         }
     }
 
@@ -360,13 +402,17 @@ fun FeedScreen(
         )
         if (cloud.videos.isNotEmpty()) {
             extraVideos = cloud.videos
+            if (cloud.fromCloud) {
+                hasCloudFeed = true
+                com.example.services.video.CloudEngagementSync.seedFromCloudFeed(cloud.videos)
+            }
         }
         nextCursor = cloud.nextCursor
         hasMoreCloud = cloud.hasMore
         isLoading = false
     }
 
-    LaunchedEffect(pagerState.currentPage, filteredVideos.size) {
+    LaunchedEffect(pagerState.currentPage, filteredVideos.size, isFeedActive) {
         if (filteredVideos.isNotEmpty() && pagerState.currentPage < filteredVideos.size) {
             val currentVideo = filteredVideos[pagerState.currentPage]
             InteractionManager.logInteraction(
@@ -375,6 +421,14 @@ fun FeedScreen(
                 authorName = currentVideo.authorName,
                 description = currentVideo.description
             )
+            if (isFeedActive) {
+                coroutineScope.launch {
+                    com.example.services.video.CloudEngagementSync.recordView(
+                        video = currentVideo,
+                        repository = repository
+                    )
+                }
+            }
         }
         if (filteredVideos.isNotEmpty() && pagerState.currentPage >= filteredVideos.size - 2 && !isFetchingNextPage && hasMoreCloud) {
             isFetchingNextPage = true
@@ -390,6 +444,9 @@ fun FeedScreen(
                 currentPage = nextPageIndex
                 nextCursor = cloud.nextCursor
                 hasMoreCloud = cloud.hasMore && cloud.videos.isNotEmpty()
+                if (cloud.fromCloud && cloud.videos.isNotEmpty()) {
+                    com.example.services.video.CloudEngagementSync.seedFromCloudFeed(cloud.videos)
+                }
                 val existingIds = extraVideos.mapTo(HashSet()) { it.id }
                 val existingPublic = extraVideos.mapNotNullTo(HashSet()) { it.publicId }
                 val uniqueNext = cloud.videos.filter {
@@ -404,14 +461,21 @@ fun FeedScreen(
     }
 
     val performLike: (VideoModel, Boolean?) -> Unit = { video, forceLike ->
-        val currentLiked = likedStateMap[video.id] ?: video.isLiked
-        val currentCount = likesCountMap[video.id] ?: video.likesCount
+        val synced = com.example.services.video.CloudEngagementSync.resolveFor(video, cloudEngagementMap)
+        val currentLiked = likedStateMap[video.id] ?: synced.isLiked
+        val currentCount = likesCountMap[video.id] ?: synced.likesCount
         val targetLiked = forceLike ?: !currentLiked
         if (targetLiked != currentLiked) {
             likedStateMap[video.id] = targetLiked
             likesCountMap[video.id] = if (targetLiked) currentCount + 1 else maxOf(0, currentCount - 1)
             coroutineScope.launch {
-                repository?.toggleLike(video.id)
+                val updated = com.example.services.video.CloudEngagementSync.toggleLike(
+                    video = video,
+                    targetLiked = targetLiked,
+                    repository = repository
+                )
+                likedStateMap[video.id] = updated.isLiked
+                likesCountMap[video.id] = updated.likesCount
             }
             if (targetLiked) {
                 InteractionManager.logInteraction(video.id, InteractionType.LIKE, video.authorName, video.description)
@@ -421,13 +485,23 @@ fun FeedScreen(
     }
 
     val performBookmark: (VideoModel) -> Unit = { video ->
-        val currentBookmarked = bookmarkedStateMap[video.id] ?: video.isBookmarked
-        val currentCount = bookmarksCountMap[video.id] ?: video.bookmarksCount
+        val synced = com.example.services.video.CloudEngagementSync.resolveFor(video, cloudEngagementMap)
+        val currentBookmarked = bookmarkedStateMap[video.id] ?: synced.isSaved
+        val currentCount = bookmarksCountMap[video.id] ?: synced.savesCount
         val nextBookmarked = !currentBookmarked
         bookmarkedStateMap[video.id] = nextBookmarked
         bookmarksCountMap[video.id] = if (nextBookmarked) currentCount + 1 else maxOf(0, currentCount - 1)
         coroutineScope.launch {
-            repository?.toggleBookmark(video.id)
+            val updated = com.example.services.video.CloudEngagementSync.toggleSave(
+                video = video,
+                targetSaved = nextBookmarked,
+                repository = repository
+            )
+            bookmarkedStateMap[video.id] = updated.isSaved
+            bookmarksCountMap[video.id] = updated.savesCount
+        }
+        if (nextBookmarked) {
+            InteractionManager.logInteraction(video.id, InteractionType.SAVE, video.authorName, video.description)
         }
         Toast.makeText(
             context,
@@ -437,11 +511,16 @@ fun FeedScreen(
     }
 
     val performShare: (VideoModel) -> Unit = { video ->
-        val currentShares = sharesCountMap[video.id] ?: video.sharesCount
+        val synced = com.example.services.video.CloudEngagementSync.resolveFor(video, cloudEngagementMap)
+        val currentShares = sharesCountMap[video.id] ?: synced.sharesCount
         sharesCountMap[video.id] = currentShares + 1
         InteractionManager.logInteraction(video.id, InteractionType.SHARE, video.authorName, video.description)
         coroutineScope.launch {
-            repository?.recordShare(video.id)
+            val updated = com.example.services.video.CloudEngagementSync.recordShare(
+                video = video,
+                repository = repository
+            )
+            sharesCountMap[video.id] = updated.sharesCount
         }
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -489,6 +568,10 @@ fun FeedScreen(
                     )
                     if (cloud.videos.isNotEmpty()) {
                         extraVideos = cloud.videos
+                        if (cloud.fromCloud) {
+                            hasCloudFeed = true
+                            com.example.services.video.CloudEngagementSync.seedFromCloudFeed(cloud.videos)
+                        }
                     }
                     nextCursor = cloud.nextCursor
                     hasMoreCloud = cloud.hasMore
@@ -546,6 +629,8 @@ fun FeedScreen(
                     isFeedActive = isFeedActive && playbackGate.canPlay,
                     isMuted = isMuted,
                     onToggleMute = { isMuted = !isMuted },
+                    repository = repository,
+                    cloudEngagementMap = cloudEngagementMap,
                     likedStateMap = likedStateMap,
                     likesCountMap = likesCountMap,
                     bookmarkedStateMap = bookmarkedStateMap,
@@ -557,6 +642,15 @@ fun FeedScreen(
                     onBookmarkVideo = performBookmark,
                     onShareVideo = performShare,
                     onFollowCreator = performFollow,
+                    onHideVideo = { video ->
+                        InteractionManager.logInteraction(
+                            videoId = video.id,
+                            type = InteractionType.HIDE,
+                            authorName = video.authorName,
+                            description = video.description
+                        )
+                        Toast.makeText(context, "Post hidden · Feed updated", Toast.LENGTH_SHORT).show()
+                    },
                     onTipVideo = { selectedVideoForTip = it },
                     onUploadClick = { showUploadSourceSheet = true },
                     onNavigateToUserProfile = onNavigateToUserProfile,
@@ -596,7 +690,8 @@ fun FeedScreen(
                 activeTab = activeTab,
                 onTabChanged = { activeTab = it },
                 onSearchTap = { isSearchExpanded = !isSearchExpanded },
-                onLiveTap = onNavigateToLivestream
+                onLiveTap = onNavigateToLivestream,
+                onPulseTap = onNavigateToPulse
             )
 
             AnimatedVisibility(
@@ -788,6 +883,8 @@ private fun VibelyVerticalFeed(
     isFeedActive: Boolean,
     isMuted: Boolean,
     onToggleMute: () -> Unit,
+    repository: VideoRepository?,
+    cloudEngagementMap: Map<String, com.example.services.video.PostEngagement>,
     likedStateMap: Map<String, Boolean>,
     likesCountMap: Map<String, Int>,
     bookmarkedStateMap: Map<String, Boolean>,
@@ -799,6 +896,7 @@ private fun VibelyVerticalFeed(
     onBookmarkVideo: (VideoModel) -> Unit,
     onShareVideo: (VideoModel) -> Unit,
     onFollowCreator: (VideoModel) -> Unit,
+    onHideVideo: (VideoModel) -> Unit,
     onTipVideo: (VideoModel) -> Unit,
     onUploadClick: () -> Unit,
     onNavigateToUserProfile: (String) -> Unit,
@@ -821,12 +919,41 @@ private fun VibelyVerticalFeed(
         val likeScale = remember { Animatable(0f) }
         val likeAlpha = remember { Animatable(1f) }
 
-        val effectiveLiked = likedStateMap[video.id] ?: video.isLiked
-        val effectiveLikesCount = likesCountMap[video.id] ?: video.likesCount
-        val effectiveBookmarked = bookmarkedStateMap[video.id] ?: video.isBookmarked
-        val effectiveBookmarksCount = bookmarksCountMap[video.id] ?: video.bookmarksCount
-        val effectiveSharesCount = sharesCountMap[video.id] ?: video.sharesCount
+        val cloudEngagement = com.example.services.video.CloudEngagementSync.resolveFor(video, cloudEngagementMap)
+        val effectiveLiked = likedStateMap[video.id] ?: cloudEngagement.isLiked
+        val effectiveLikesCount = if (cloudEngagement.isCloudSynced) {
+            cloudEngagement.likesCount
+        } else {
+            likesCountMap[video.id] ?: cloudEngagement.likesCount
+        }
+        val effectiveBookmarked = bookmarkedStateMap[video.id] ?: cloudEngagement.isSaved
+        val effectiveBookmarksCount = if (cloudEngagement.isCloudSynced) {
+            cloudEngagement.savesCount
+        } else {
+            bookmarksCountMap[video.id] ?: cloudEngagement.savesCount
+        }
+        val effectiveSharesCount = if (cloudEngagement.isCloudSynced) {
+            cloudEngagement.sharesCount
+        } else {
+            sharesCountMap[video.id] ?: cloudEngagement.sharesCount
+        }
+        val effectivePost = cloudEngagement.copy(
+            likesCount = effectiveLikesCount,
+            savesCount = effectiveBookmarksCount,
+            sharesCount = effectiveSharesCount,
+            isLiked = effectiveLiked,
+            isSaved = effectiveBookmarked
+        )
         val effectiveFollowing = followAuthorMap[video.authorName] ?: video.isFollowingAuthor
+
+        LaunchedEffect(video.id, video.publicId, isPlaying) {
+            if (isPlaying && !video.publicId.isNullOrBlank()) {
+                while (true) {
+                    delay(4_000L)
+                    com.example.services.video.CloudEngagementSync.pollLiveStats(video, repository)
+                }
+            }
+        }
 
         LaunchedEffect(likePosition) {
             if (likePosition != null) {
@@ -852,6 +979,7 @@ private fun VibelyVerticalFeed(
         Box(modifier = Modifier.fillMaxSize()) {
             ShortVideoPlayer(
                 videoUrl = video.url,
+                publicId = video.publicId,
                 isPlaying = isPlaying,
                 keepPlayerAllocated = isCurrentPage,
                 thumbnailUrl = video.thumbnailUrl,
@@ -867,6 +995,16 @@ private fun VibelyVerticalFeed(
                 showProgressBar = true,
                 enableTapToPause = true,
                 onPlaybackActiveChanged = { active -> isActivelyPlaying = active },
+                onWatchProgress = { watchedMs, durationMs, isReplay ->
+                    InteractionManager.logWatchCompletion(
+                        videoId = video.id,
+                        authorName = video.authorName,
+                        description = video.description,
+                        watchedMs = watchedMs,
+                        durationMs = durationMs,
+                        isReplay = isReplay
+                    )
+                },
                 onDoubleTap = { offset ->
                     likePosition = offset
                     onLikeVideo(video, true)
@@ -946,8 +1084,10 @@ private fun VibelyVerticalFeed(
 
             VibelyVideoInfo(
                 video = video,
+                post = effectivePost,
                 onAuthorClick = { onNavigateToUserProfile(video.authorName) },
                 onHashtagClick = onHashtagClick,
+                onHideClick = { onHideVideo(video) },
                 modifier = Modifier.align(Alignment.BottomStart)
             )
         }

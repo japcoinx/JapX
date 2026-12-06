@@ -173,6 +173,7 @@ fun ProfileScreen(
     onNavigateToJapId: () -> Unit = {},
     onNavigateToJapXConnect: () -> Unit = {},
     onNavigateToLivestream: () -> Unit = {},
+    onNavigateToPulse: () -> Unit = {},
     onMessage: () -> Unit = {},
     onUploadVideo: () -> Unit = {}
 ) {
@@ -252,6 +253,9 @@ fun ProfileScreen(
                     titleContentColor = Slate100
                 ),
                 actions = {
+                    IconButton(onClick = onNavigateToPulse) {
+                        Text("PULSE", color = Gold400, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                    }
                     IconButton(onClick = onUploadVideo) {
                         Icon(Icons.Default.Videocam, contentDescription = "Upload Short Video", tint = Gold400)
                     }
@@ -1018,6 +1022,7 @@ fun ProfileVideoPlayerDialog(
             }
             com.example.ui.components.ShortVideoPlayer(
                 videoUrl = video.url,
+                publicId = video.publicId,
                 isPlaying = true,
                 thumbnailUrl = video.thumbnailUrl,
                 fallbackDrawableRes = dialogFallbackRes,
@@ -1442,11 +1447,10 @@ fun SettingsBottomSheet(
 
             HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
 
-            val savedAwsUrl by com.example.core.network.JapXCloudSessionStore.apiBaseUrlFlow.collectAsState()
-            var awsUrlInput by remember(savedAwsUrl) { mutableStateOf(savedAwsUrl) }
-            var awsStatusMessage by remember { mutableStateOf<String?>(null) }
-            var awsTesting by remember { mutableStateOf(false) }
-            val awsScope = rememberCoroutineScope()
+            val cloudConfigured = com.example.core.network.JapXCloudSessionStore.isCloudConfigured()
+            var cloudStatusMessage by remember { mutableStateOf<String?>(null) }
+            var cloudTesting by remember { mutableStateOf(false) }
+            val cloudScope = rememberCoroutineScope()
 
             Column(
                 modifier = Modifier
@@ -1454,76 +1458,35 @@ fun SettingsBottomSheet(
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("AWS Cloud Storage", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
+                Text("JapX Cloud Sync", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
                 Text(
-                    text = "Connected to AWS ${com.example.core.network.JapXCloudSessionStore.awsRegion()} • API Gateway: ${com.example.core.network.JapXCloudSessionStore.apiGatewayArn()}. Custom domain api.japx.app can be swapped here later.",
+                    text = if (cloudConfigured) {
+                        "Managed cloud media & account sync active"
+                    } else {
+                        "Cloud sync unavailable"
+                    },
                     fontSize = 12.sp,
                     color = Slate400
                 )
-                OutlinedTextField(
-                    value = awsUrlInput,
-                    onValueChange = { awsUrlInput = it },
-                    label = { Text("AWS Endpoint URL") },
-                    placeholder = { Text("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com", color = Slate500) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Slate950,
-                        unfocusedContainerColor = Slate950,
-                        focusedBorderColor = Gold500,
-                        unfocusedBorderColor = Slate800,
-                        focusedTextColor = Slate50,
-                        unfocusedTextColor = Slate50
-                    )
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            awsScope.launch {
-                                awsTesting = true
-                                val res = com.example.core.network.JapXCloudApiClient.checkHealth(awsUrlInput)
-                                awsStatusMessage = res.fold(
-                                    onSuccess = { "AWS Cloud connected (${it.status})" },
-                                    onFailure = {
-                                        runCatching {
-                                            com.example.core.network.JapXCloudSessionStore.setApiBaseUrl(awsUrlInput)
-                                            "Endpoint saved (server check: ${it.message ?: "pending"})"
-                                        }.getOrElse { err -> err.message ?: "Invalid AWS URL" }
-                                    }
-                                )
-                                awsTesting = false
-                            }
-                        },
-                        enabled = !awsTesting && awsUrlInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950)
-                    ) {
-                        Text(if (awsTesting) "Testing..." else "Test & Save", fontWeight = FontWeight.Bold)
-                    }
-                    val defaultGatewayUrl = com.example.core.network.JapXCloudSessionStore.defaultBaseUrl()
-                    if (savedAwsUrl != defaultGatewayUrl && defaultGatewayUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                com.example.core.network.JapXCloudSessionStore.setApiBaseUrl(defaultGatewayUrl)
-                                awsUrlInput = defaultGatewayUrl
-                                awsStatusMessage = "Restored AWS API Gateway endpoint"
-                            }
-                        ) {
-                            Text("Use Gateway", color = Gold400)
+                Button(
+                    onClick = {
+                        cloudScope.launch {
+                            cloudTesting = true
+                            val res = com.example.core.network.JapXCloudApiClient.checkHealth()
+                            cloudStatusMessage = res.fold(
+                                onSuccess = { "Cloud service connected (${it.status})" },
+                                onFailure = { it.message ?: "Unable to reach cloud service" }
+                            )
+                            cloudTesting = false
                         }
-                    } else if (savedAwsUrl.isNotBlank()) {
-                        OutlinedButton(
-                            onClick = {
-                                com.example.core.network.JapXCloudSessionStore.setApiBaseUrl("")
-                                awsUrlInput = ""
-                                awsStatusMessage = "Switched to local offline mode"
-                            }
-                        ) {
-                            Text("Offline", color = Slate300)
-                        }
-                    }
+                    },
+                    enabled = !cloudTesting && cloudConfigured,
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950)
+                ) {
+                    Text(if (cloudTesting) "Checking..." else "Check Connection", fontWeight = FontWeight.Bold)
                 }
-                if (awsStatusMessage != null) {
-                    Text(awsStatusMessage!!, fontSize = 12.sp, color = Gold400)
+                if (cloudStatusMessage != null) {
+                    Text(cloudStatusMessage!!, fontSize = 12.sp, color = Gold400)
                 }
             }
             

@@ -21,16 +21,48 @@ Parameters:
     Default: api.japx.app
   ApiGatewayArn:
     Type: String
-    Default: arn:aws:apigateway:us-east-1::/apis/r6j71u7crc
-    Description: Existing AWS API Gateway ARN in us-east-1 fronting the JapX backend.
+    Default: arn:aws:apigateway:us-east-1::/restapis/ohq7kl23r2
+    Description: Existing AWS REST API Gateway ARN in us-east-1 fronting the JapX ALB via VPC Link.
+  ApiGatewayParentResourceId:
+    Type: String
+    Default: bdwwsq
+    Description: Resource ID for /Japx path on REST API Gateway ohq7kl23r2.
   ApiGatewayInvokeUrl:
     Type: String
-    Default: https://r6j71u7crc.execute-api.us-east-1.amazonaws.com
-    Description: Existing AWS API Gateway HTTPS invoke URL used before api.japx.app custom domain upgrade.
+    Default: https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx
+    Description: Existing AWS REST API Gateway HTTPS invoke URL used before api.japx.app custom domain upgrade.
+  ExistingAlbArn:
+    Type: String
+    Default: arn:aws:elasticloadbalancing:us-east-1:588743268110:loadbalancer/app/JapX/e68d8490114a3811
+    Description: ARN of the existing JapX Application Load Balancer in us-east-1.
+  ExistingAlbDns:
+    Type: String
+    Default: JapX-505035222.us-east-1.elb.amazonaws.com
+    Description: DNS hostname of the existing JapX Application Load Balancer in us-east-1.
+  ApiGatewayVpcLinkId:
+    Type: String
+    Default: h9qc91
+    Description: API Gateway VPC Link ID (Japx) connecting ohq7kl23r2 to ALB JapX.
+  ExistingVpcId:
+    Type: String
+    Default: vpc-0c55c1b2caade8cb9
+    Description: Target VPC ID associated with API Gateway VPC Link h9qc91.
   AllowedWebOrigins:
     Type: String
-    Default: https://japx.app,https://www.japx.app,https://r6j71u7crc.execute-api.us-east-1.amazonaws.com
+    Default: https://japx.app,https://www.japx.app,https://aistudio.japx.app,https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com
     Description: Comma-separated browser origins allowed by Spring CORS and the S3 bucket.
+  TurnkeyAuthProxyConfigId:
+    Type: String
+    Default: 01a24191-c80b-7ba5-b04c-f7ed52f00098
+    Description: Turnkey Auth Proxy configuration ID used for backend wallet & passkey authentication.
+  TurnkeyOrganizationId:
+    Type: String
+    Default: 6dd9f69d-a22e-47cc-b521-a80456520b08
+    Description: Turnkey parent Organization ID for backend wallet & sub-org authentication.
+  TurnkeyRpId:
+    Type: String
+    Default: aistudio.japx.app
+    Description: Turnkey WebAuthn Relying Party domain ID.
   DatabaseMode:
     Type: String
     Default: aurora-dsql
@@ -433,6 +465,9 @@ Resources:
             - {Name: CORS_ALLOWED_ORIGINS, Value: !Ref AllowedWebOrigins}
             - {Name: FRONTEND_BASE_URL, Value: !If [HasCertificate, 'https://japx.app', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]}
             - {Name: BACKEND_BASE_URL, Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]}
+            - {Name: TURNKEY_AUTH_PROXY_CONFIG_ID, Value: !Ref TurnkeyAuthProxyConfigId}
+            - {Name: TURNKEY_ORGANIZATION_ID, Value: !Ref TurnkeyOrganizationId}
+            - {Name: TURNKEY_RP_ID, Value: !Ref TurnkeyRpId}
           Secrets:
             - !If
               - UseRdsPostgres
@@ -548,10 +583,25 @@ Outputs:
     Description: Active JapX API URL (custom domain when CertificateArn is set, otherwise API Gateway HTTPS URL)
     Value: !If [HasCertificate, !Sub 'https://${ApiDomainName}', !If [HasApiGatewayUrl, !Ref ApiGatewayInvokeUrl, !Sub 'http://${LoadBalancer.DNSName}']]
   ApiGatewayArn:
-    Description: Active AWS API Gateway resource ARN
+    Description: Active AWS REST API Gateway resource ARN
     Value: !Ref ApiGatewayArn
+  ApiGatewayParentResourceId:
+    Description: Resource ID for /Japx proxy parent on ohq7kl23r2
+    Value: !Ref ApiGatewayParentResourceId
+  ExistingAlbArn:
+    Description: Existing JapX ALB ARN targeted by API Gateway VPC Link
+    Value: !Ref ExistingAlbArn
+  ExistingAlbDns:
+    Description: Existing JapX ALB DNS hostname
+    Value: !Ref ExistingAlbDns
+  ApiGatewayVpcLinkId:
+    Description: API Gateway VPC Link ID (Japx)
+    Value: !Ref ApiGatewayVpcLinkId
+  ExistingVpcId:
+    Description: Target VPC ID for API Gateway VPC Link
+    Value: !Ref ExistingVpcId
   LoadBalancerDnsName:
-    Description: ALB DNS name (wire API Gateway r6j71u7crc integration / proxy target here)
+    Description: CloudFormation stack ALB DNS name
     Value: !GetAtt LoadBalancer.DNSName
   EcsClusterName:
     Value: !Ref EcsCluster

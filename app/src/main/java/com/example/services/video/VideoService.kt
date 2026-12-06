@@ -2,17 +2,23 @@ package com.example.services.video
 
 import com.example.core.data.InteractionManager
 import com.example.core.data.RecommendationEngine
+import com.example.core.network.CreatorPulseAnalyticsDto
 import com.example.core.network.FeedPageResponse
 import com.example.core.network.JapXCloudApiClient
 import com.example.core.network.JapXCloudSessionStore
+import com.example.core.network.JapXPlaybackUrlResolver
 import com.example.core.network.VideoItemDto
+import com.example.core.pulse.JapXPulseEngine
+import com.example.core.pulse.JapXTopicsEngine
+import com.example.core.pulse.PulseTopic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 enum class FeedTab(val label: String) {
     FRIENDS("Friends"),
     FOLLOWING("Following"),
-    FOR_YOU("For You")
+    FOR_YOU("For You"),
+    TRENDING("Trending")
 }
 
 data class VideoModel(
@@ -32,6 +38,7 @@ data class VideoModel(
     val bookmarksCount: Int = 0,
     val isBookmarked: Boolean = false,
     val sharesCount: Int = 0,
+    val viewsCount: Int = 0,
     val isFollowingAuthor: Boolean = false,
     val authorAvatarUrl: String = "",
     val sourceWidthPx: Int = 0,
@@ -44,6 +51,9 @@ data class VideoModel(
     val publicId: String? = null,
     val syncStatus: String = "PUBLISHED"
 ) {
+    val savesCount: Int
+        get() = bookmarksCount
+
     val prefersContainFit: Boolean
         get() = sourceWidthPx > 0 && sourceHeightPx > 0 && sourceWidthPx >= sourceHeightPx
 
@@ -78,6 +88,7 @@ class VideoService {
                 commentsCount = 1402,
                 bookmarksCount = 3120,
                 sharesCount = 890,
+                viewsCount = 184200,
                 isFollowingAuthor = true,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80"
             ),
@@ -96,6 +107,7 @@ class VideoService {
                 commentsCount = 1417,
                 bookmarksCount = 1940,
                 sharesCount = 615,
+                viewsCount = 142900,
                 isFollowingAuthor = false,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&q=80"
             ),
@@ -114,12 +126,13 @@ class VideoService {
                 commentsCount = 1432,
                 bookmarksCount = 2750,
                 sharesCount = 740,
+                viewsCount = 119400,
                 isFollowingAuthor = true,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&q=80"
             ),
             VideoModel(
                 id = "vibely_v4",
-                url = "https://www.w3schools.com/html/mov_bbb.mp4",
+                url = rawDemoUri,
                 authorName = "Crypto.Ninja",
                 isVerified = true,
                 description = "Market analysis for today. JAP is showing strong momentum on Web3 creator rails. #CryptoTrading #Crypto",
@@ -132,14 +145,13 @@ class VideoService {
                 commentsCount = 1447,
                 bookmarksCount = 1520,
                 sharesCount = 430,
+                viewsCount = 96800,
                 isFollowingAuthor = false,
-                authorAvatarUrl = "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
-                sourceWidthPx = 640,
-                sourceHeightPx = 360
+                authorAvatarUrl = "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80"
             ),
             VideoModel(
                 id = "vibely_v5",
-                url = "https://media.w3.org/2010/05/sintel/trailer.mp4",
+                url = "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
                 authorName = "Jap.Official",
                 isVerified = true,
                 description = "Sneak peek of the Creator Studio short-video tools built for digital artists on JapX. #Creator #Art",
@@ -152,10 +164,9 @@ class VideoService {
                 commentsCount = 1462,
                 bookmarksCount = 4180,
                 sharesCount = 1120,
+                viewsCount = 165300,
                 isFollowingAuthor = true,
-                authorAvatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&q=80",
-                sourceWidthPx = 854,
-                sourceHeightPx = 480
+                authorAvatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&q=80"
             )
         )
     }
@@ -175,11 +186,25 @@ class VideoService {
         runCatching {
             val api = JapXCloudApiClient.api(apiBaseUrl)
             val response = when (tab) {
-                FeedTab.FOR_YOU -> api.getForYouFeed(cursor = cursor, page = page, size = pageSize)
+                FeedTab.FOR_YOU -> {
+                    runCatching {
+                        api.getPulseForYouFeed(cursor = cursor, page = page, size = pageSize)
+                    }.getOrNull()?.takeIf { it.isSuccessful }
+                        ?: api.getForYouFeed(cursor = cursor, page = page, size = pageSize)
+                }
                 FeedTab.FOLLOWING -> if (JapXCloudSessionStore.isSignedIn()) {
-                    api.getFollowingFeed(cursor = cursor, page = page, size = pageSize)
+                    runCatching {
+                        api.getPulseFollowingFeed(cursor = cursor, page = page, size = pageSize)
+                    }.getOrNull()?.takeIf { it.isSuccessful }
+                        ?: api.getFollowingFeed(cursor = cursor, page = page, size = pageSize)
                 } else {
                     api.getFeed(cursor = cursor, page = page, size = pageSize)
+                }
+                FeedTab.TRENDING -> {
+                    runCatching {
+                        api.getPulseTrendingFeed(cursor = cursor, page = page, size = pageSize)
+                    }.getOrNull()?.takeIf { it.isSuccessful }
+                        ?: api.getFeed(cursor = cursor, page = page, size = pageSize, sort = "trending")
                 }
                 FeedTab.FRIENDS -> api.getFeed(cursor = cursor, page = page, size = pageSize)
             }
@@ -189,10 +214,13 @@ class VideoService {
                 .distinctBy { it.publicId ?: it.id }
 
             val prefs = InteractionManager.getUserPreferences()
-            val ranked = if (tab == FeedTab.FOR_YOU) {
-                RecommendationEngine.rankVideos(mapped, prefs)
-            } else {
-                mapped
+            val ranked = when (tab) {
+                FeedTab.FOR_YOU -> RecommendationEngine.rankVideos(mapped, prefs)
+                FeedTab.TRENDING -> mapped.sortedByDescending { video ->
+                    val (signals, _) = JapXPulseEngine.deriveSignals(video, prefs)
+                    JapXPulseEngine.calculateJapXPulseScore(signals)
+                }
+                else -> mapped
             }
             CloudFeedResult(
                 videos = ranked,
@@ -202,10 +230,18 @@ class VideoService {
             )
         }.getOrElse { error ->
             val fallback = if (page <= 1 && cursor == null) {
-                RecommendationEngine.rankVideos(
-                    getPreviewVideos(packageName).take(pageSize),
-                    InteractionManager.getUserPreferences()
-                )
+                val base = getPreviewVideos(packageName).take(pageSize)
+                when (tab) {
+                    FeedTab.TRENDING -> base.sortedByDescending { video ->
+                        val prefs = InteractionManager.getUserPreferences()
+                        val (signals, _) = JapXPulseEngine.deriveSignals(video, prefs)
+                        JapXPulseEngine.calculateJapXPulseScore(signals)
+                    }
+                    else -> RecommendationEngine.rankVideos(
+                        base,
+                        InteractionManager.getUserPreferences()
+                    )
+                }
             } else {
                 emptyList()
             }
@@ -215,6 +251,112 @@ class VideoService {
                 errorMessage = error.message
             )
         }
+    }
+
+    suspend fun fetchPulseTopics(
+        region: String = "Global",
+        apiBaseUrl: String = JapXCloudSessionStore.currentBaseUrl()
+    ): List<PulseTopic> = withContext(Dispatchers.IO) {
+        val prefs = InteractionManager.getUserPreferences()
+        val cloudTopics = if (JapXCloudSessionStore.isValidApiBaseUrl(apiBaseUrl)) {
+            runCatching {
+                val resp = JapXCloudApiClient.api(apiBaseUrl).getPulseTopics(region = region)
+                if (resp.isSuccessful) {
+                    JapXCloudApiClient.unwrap(resp, "Fetch Pulse topics").resolvedTopics()
+                } else {
+                    emptyList()
+                }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        val local = JapXTopicsEngine.topicsWithViewerScores(prefs, regionFilter = region)
+        if (cloudTopics.isEmpty()) return@withContext local
+
+        cloudTopics.map { dto ->
+            val existing = JapXTopicsEngine.findByIdOrName(dto.id.ifBlank { dto.name })
+            PulseTopic(
+                id = dto.id.ifBlank { existing?.id ?: dto.name.lowercase() },
+                name = dto.name.ifBlank { existing?.name ?: dto.id },
+                keywords = dto.keywords.ifEmpty { existing?.keywords.orEmpty() },
+                hashtags = dto.hashtags.ifEmpty { existing?.hashtags.orEmpty() },
+                growthRatePercent = if (dto.growthRatePercent > 0) dto.growthRatePercent else existing?.growthRatePercent ?: 25.0,
+                geoRelevance = dto.geoRelevance.ifEmpty { existing?.geoRelevance ?: listOf(region) },
+                viewerInterestScore = existing?.viewerInterestScore ?: 0f,
+                isTrending = dto.isTrending || existing?.isTrending == true,
+                postCount = if (dto.postCount > 0) dto.postCount else existing?.postCount ?: 0
+            )
+        }
+    }
+
+    suspend fun fetchTopicPosts(
+        topicId: String,
+        region: String = "Global",
+        packageName: String = DEFAULT_PACKAGE_NAME,
+        apiBaseUrl: String = JapXCloudSessionStore.currentBaseUrl()
+    ): List<VideoModel> = withContext(Dispatchers.IO) {
+        val cloud = if (JapXCloudSessionStore.isValidApiBaseUrl(apiBaseUrl)) {
+            runCatching {
+                val resp = JapXCloudApiClient.api(apiBaseUrl).getPulseTopicPosts(topicId = topicId, region = region)
+                if (resp.isSuccessful) {
+                    JapXCloudApiClient.unwrap(resp, "Fetch topic posts").resolvedItems().mapNotNull { it.toVideoModelOrNull() }
+                } else {
+                    emptyList()
+                }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+        if (cloud.isNotEmpty()) return@withContext cloud
+
+        val topic = JapXTopicsEngine.findByIdOrName(topicId)
+        getPreviewVideos(packageName).filter { video ->
+            val classified = JapXTopicsEngine.classifyContent(description = video.description, explicitTopic = video.topic)
+            topic == null || classified.primaryTopic.id == topic.id || classified.secondaryTopics.any { it.id == topic.id }
+        }
+    }
+
+    suspend fun fetchCreatorAnalytics(
+        creatorId: String,
+        videos: List<VideoModel>,
+        apiBaseUrl: String = JapXCloudSessionStore.currentBaseUrl()
+    ): CreatorPulseAnalyticsDto = withContext(Dispatchers.IO) {
+        if (JapXCloudSessionStore.isValidApiBaseUrl(apiBaseUrl) && creatorId.isNotBlank()) {
+            val remote = runCatching {
+                val resp = JapXCloudApiClient.api(apiBaseUrl).getPulseCreatorAnalytics(creatorId)
+                if (resp.isSuccessful) {
+                    JapXCloudApiClient.unwrap(resp, "Fetch creator analytics")
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (remote != null) return@withContext remote
+        }
+
+        val prefs = InteractionManager.getUserPreferences()
+        val ranked = RecommendationEngine.rankWithPulse(videos, prefs)
+        val topScore = ranked.maxOfOrNull { it.normalizedScorePercent } ?: 68
+        val topStage = ranked.maxOfOrNull { it.viralStage.stageNumber } ?: 2
+        val totalViews = videos.sumOf { it.viewsCount }
+        val totalLikes = videos.sumOf { it.likesCount }
+        val totalSaves = videos.sumOf { it.savesCount }
+        val totalShares = videos.sumOf { it.sharesCount }
+        val avgCompletion = ranked.map { it.signals.completionRate }.average().toFloat().takeIf { !it.isNaN() } ?: 0.58f
+        val eligibleRewards = ((totalSaves * 0.08 + totalShares * 0.12) * avgCompletion).coerceAtLeast(0.0)
+
+        CreatorPulseAnalyticsDto(
+            creatorId = creatorId.ifBlank { "japx_creator" },
+            totalViews = totalViews,
+            totalLikes = totalLikes,
+            totalSaves = totalSaves,
+            totalShares = totalShares,
+            averageCompletionRate = avgCompletion,
+            pulseScore = topScore,
+            viralStage = topStage,
+            trendingTopics = ranked.map { it.topic.name }.distinct().take(3),
+            eligibleRewardsJap = eligibleRewards
+        )
     }
 
     suspend fun fetchFeedVideos(
@@ -239,7 +381,8 @@ class VideoService {
 
         fun VideoItemDto.toVideoModelOrNull(): VideoModel? {
             val resolvedId = resolvedPublicId()
-            val mediaUrl = resolvedVideoUrl().ifBlank { photoUrls?.firstOrNull().orEmpty() }
+            val rawMediaUrl = resolvedVideoUrl().ifBlank { photoUrls?.firstOrNull().orEmpty() }
+            val mediaUrl = JapXPlaybackUrlResolver.resolve(rawMediaUrl)
             if (resolvedId.isBlank() || mediaUrl.isBlank()) return null
 
             val likes = likesCount ?: 0
@@ -265,9 +408,10 @@ class VideoService {
                 likesCount = likes,
                 isLiked = isLiked ?: false,
                 commentsCount = commentsVal,
-                bookmarksCount = bookmarksCount ?: 0,
+                bookmarksCount = resolvedSavesCount(),
                 isBookmarked = isBookmarked ?: false,
                 sharesCount = sharesCount ?: 0,
+                viewsCount = resolvedViewsCount(),
                 isFollowingAuthor = isFollowing ?: false,
                 authorAvatarUrl = authorAvatarUrl ?: author?.avatarUrl.orEmpty(),
                 isUserUploaded = false,

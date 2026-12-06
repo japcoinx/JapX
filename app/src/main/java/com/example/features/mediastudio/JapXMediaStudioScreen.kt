@@ -135,10 +135,8 @@ fun JapXMediaStudioScreen(
     val savedBaseUrl by JapXCloudSessionStore.apiBaseUrlFlow.collectAsStateWithLifecycle()
 
     var showEndpointConfig by remember { mutableStateOf(false) }
-    var apiBaseUrlInput by remember(savedBaseUrl) { mutableStateOf(savedBaseUrl) }
     var emailInput by remember(cloudSession?.email) { mutableStateOf(cloudSession?.email.orEmpty()) }
     var passwordInput by remember { mutableStateOf("") }
-    var sessionTokenInput by remember { mutableStateOf("") }
     var authBusy by remember { mutableStateOf(false) }
     var serverHealthLabel by remember { mutableStateOf<String?>(null) }
 
@@ -228,11 +226,11 @@ fun JapXMediaStudioScreen(
                         onClick = { showEndpointConfig = !showEndpointConfig },
                         modifier = Modifier.testTag("media_studio_config_toggle")
                     ) {
-                        val hasSession = cloudSession != null || sessionTokenInput.isNotBlank()
+                        val hasSession = cloudSession != null
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "JapX Cloud account and endpoint settings",
-                            tint = if (apiBaseUrlInput.isNotBlank() && hasSession) Emerald400 else Gold400
+                            contentDescription = "JapX Cloud account settings",
+                            tint = if (savedBaseUrl.isNotBlank() && hasSession) Emerald400 else Gold400
                         )
                     }
                 },
@@ -311,11 +309,11 @@ fun JapXMediaStudioScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("AWS Cloud Connection", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text("JapX Cloud Account", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 Text(
                                     text = when {
                                         cloudSession != null -> "Signed in: ${cloudSession!!.authorLabel}"
-                                        apiBaseUrlInput.isNotBlank() -> "AWS URL set"
+                                        savedBaseUrl.isNotBlank() -> "Cloud ready"
                                         else -> "Offline"
                                     },
                                     color = if (cloudSession != null) Emerald400 else Gold400,
@@ -323,33 +321,12 @@ fun JapXMediaStudioScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
-                            OutlinedTextField(
-                                value = apiBaseUrlInput,
-                                onValueChange = { apiBaseUrlInput = it },
-                                label = { Text("AWS API Gateway / ALB URL") },
-                                placeholder = { Text("https://r6j71u7crc.execute-api.us-east-1.amazonaws.com", color = Slate500) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Slate950,
-                                    unfocusedContainerColor = Slate950,
-                                    focusedBorderColor = Gold500,
-                                    unfocusedBorderColor = Slate800,
-                                    focusedTextColor = Slate50,
-                                    unfocusedTextColor = Slate50
-                                )
-                            )
-                            Text(
-                                text = "Region: ${JapXCloudSessionStore.awsRegion()} • ${JapXCloudSessionStore.apiGatewayArn()} • Aurora DSQL ready. Custom domain api.japx.app can be swapped here later.",
-                                color = Slate400,
-                                fontSize = 11.sp
-                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = {
                                         coroutineScope.launch {
                                             authBusy = true
-                                            val health = JapXCloudApiClient.checkHealth(apiBaseUrlInput)
+                                            val health = JapXCloudApiClient.checkHealth(savedBaseUrl)
                                             serverHealthLabel = health.fold(
                                                 onSuccess = { "Connected (${it.status})" },
                                                 onFailure = { it.message ?: "Unreachable" }
@@ -357,9 +334,9 @@ fun JapXMediaStudioScreen(
                                             authBusy = false
                                         }
                                     },
-                                    enabled = !authBusy && apiBaseUrlInput.isNotBlank()
+                                    enabled = !authBusy && savedBaseUrl.isNotBlank()
                                 ) {
-                                    Text("Connect & Test", color = Gold400, fontSize = 12.sp)
+                                    Text("Check Status", color = Gold400, fontSize = 12.sp)
                                 }
                                 if (serverHealthLabel != null) {
                                     Text(
@@ -403,64 +380,27 @@ fun JapXMediaStudioScreen(
                                         unfocusedTextColor = Slate50
                                     )
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                authBusy = true
-                                                uploadError = null
-                                                val res = JapXCloudApiClient.signIn(emailInput, passwordInput, apiBaseUrlInput)
-                                                res.onSuccess {
-                                                    passwordInput = ""
-                                                    infoMessage = "Signed in as ${it.authorLabel}"
-                                                }.onFailure {
-                                                    uploadError = it.message ?: "Sign-in failed."
-                                                }
-                                                authBusy = false
+                                Button(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            authBusy = true
+                                            uploadError = null
+                                            val res = JapXCloudApiClient.signIn(emailInput, passwordInput, savedBaseUrl)
+                                            res.onSuccess {
+                                                passwordInput = ""
+                                                infoMessage = "Signed in as ${it.authorLabel}"
+                                            }.onFailure {
+                                                uploadError = it.message ?: "Sign-in failed."
                                             }
-                                        },
-                                        enabled = !authBusy && emailInput.isNotBlank() && passwordInput.isNotBlank(),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(if (authBusy) "Signing in..." else "Sign In", fontWeight = FontWeight.Bold)
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            val manual = sessionTokenInput.trim()
-                                            if (manual.isNotBlank()) {
-                                                runCatching {
-                                                    JapXCloudSessionStore.saveSession(
-                                                        token = manual,
-                                                        email = emailInput,
-                                                        apiBaseUrl = apiBaseUrlInput
-                                                    )
-                                                    sessionTokenInput = ""
-                                                    infoMessage = "Encrypted session token saved."
-                                                }.onFailure { uploadError = it.message }
-                                            }
-                                        },
-                                        enabled = !authBusy && sessionTokenInput.isNotBlank()
-                                    ) {
-                                        Text("Use Token", color = Gold400, fontSize = 12.sp)
-                                    }
+                                            authBusy = false
+                                        }
+                                    },
+                                    enabled = !authBusy && emailInput.isNotBlank() && passwordInput.isNotBlank(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (authBusy) "Signing in..." else "Sign In", fontWeight = FontWeight.Bold)
                                 }
-                                OutlinedTextField(
-                                    value = sessionTokenInput,
-                                    onValueChange = { sessionTokenInput = it },
-                                    label = { Text("Or Bearer Token (optional)") },
-                                    visualTransformation = PasswordVisualTransformation(),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Slate950,
-                                        unfocusedContainerColor = Slate950,
-                                        focusedBorderColor = Gold500,
-                                        unfocusedBorderColor = Slate800,
-                                        focusedTextColor = Slate50,
-                                        unfocusedTextColor = Slate50
-                                    )
-                                )
                             } else {
                                 OutlinedButton(
                                     onClick = {
@@ -473,7 +413,7 @@ fun JapXMediaStudioScreen(
                                 }
                             }
                             Text(
-                                text = "Tokens are encrypted on-device with Android Keystore and attached only to your configured JapX API host.",
+                                text = "Sessions are encrypted on-device with Android Keystore.",
                                 color = Slate400,
                                 fontSize = 11.sp
                             )
@@ -677,12 +617,10 @@ fun JapXMediaStudioScreen(
                             isUploading = true
                             uploadProgress = 0
                             try {
-                                val activeToken = sessionTokenInput.trim().ifBlank {
-                                    JapXCloudSessionStore.currentToken()
-                                }
+                                val activeToken = JapXCloudSessionStore.currentToken()
                                 val publisher = VibelyVideoPublisher(
                                     context = context,
-                                    apiBaseUrl = apiBaseUrlInput,
+                                    apiBaseUrl = savedBaseUrl,
                                     accessToken = { activeToken }
                                 )
                                 val result = if (allImages) {
@@ -705,7 +643,7 @@ fun JapXMediaStudioScreen(
                                 onPublishedSuccess?.invoke()
                             } catch (e: Exception) {
                                 uploadError = e.message ?: "Upload failed."
-                                if (apiBaseUrlInput.isBlank() || (sessionTokenInput.isBlank() && !JapXCloudSessionStore.isSignedIn())) {
+                                if (!JapXCloudSessionStore.isSignedIn()) {
                                     showEndpointConfig = true
                                 }
                             } finally {

@@ -72,4 +72,24 @@ class TurnkeyWalletLogicTest {
         assertEquals("https://polygonscan.com/tx/0x1", BlockchainNetwork.POLYGON.explorerUrl("0x1"))
         assertEquals("https://etherscan.io/tx/0x2", BlockchainNetwork.ETHEREUM.explorerUrl("0x2"))
     }
+
+    @Test
+    fun `turnkey auth config resolves exact credentials and heals stale secrets`() {
+        val resolved = com.example.features.wallet.data.TurnkeyAuthConfigResolver.resolve()
+        assertEquals("01a24191-c80b-7ba5-b04c-f7ed52f00098", resolved.authProxyConfigId)
+        assertEquals("6dd9f69d-a22e-47cc-b521-a80456520b08", resolved.organizationId)
+        assertEquals("aistudio.japx.app", resolved.rpId)
+        assertTrue(resolved.isReady)
+
+        // Simulate stale/misconfigured Secrets (orgId pasted into proxyConfigId, hex key in rpId)
+        val healed = com.example.features.wallet.data.TurnkeyAuthConfigResolver.resolve(
+            configuredAuthProxyConfigId = "6dd9f69d-a22e-47cc-b521-a80456520b08",
+            configuredOrganizationId = "6dd9f69d-a22e-47cc-b521-a80456520b08",
+            configuredRpId = "03a4e2f95b12fc0efa4799b1681f4cfbcd29f2c991cf51965de40afc59a2104158"
+        )
+        assertEquals("01a24191-c80b-7ba5-b04c-f7ed52f00098", healed.authProxyConfigId)
+        assertEquals("6dd9f69d-a22e-47cc-b521-a80456520b08", healed.organizationId)
+        assertEquals("aistudio.japx.app", healed.rpId)
+        assertTrue(healed.isReady)
+    }
 }

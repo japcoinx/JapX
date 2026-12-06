@@ -39,9 +39,7 @@ class JapXApplication : Application() {
             )
         )
 
-        val authProxyConfigId = BuildConfig.TURNKEY_AUTH_PROXY_CONFIG_ID
-            .takeIf { it.isNotBlank() && !it.startsWith("REPLACE_WITH_") }
-            ?: ""
+        val turnkeyConfig = com.example.features.wallet.data.TurnkeyAuthConfigResolver.resolve()
 
         runCatching {
             TurnkeyContext.init(
@@ -49,11 +47,11 @@ class JapXApplication : Application() {
                 config = TurnkeyConfig(
                     apiBaseUrl = "https://api.turnkey.com",
                     authProxyBaseUrl = "https://authproxy.turnkey.com",
-                    authProxyConfigId = authProxyConfigId,
-                    organizationId = BuildConfig.TURNKEY_ORGANIZATION_ID,
+                    authProxyConfigId = turnkeyConfig.authProxyConfigId,
+                    organizationId = turnkeyConfig.organizationId,
                     appScheme = "japx",
                     authConfig = AuthConfig(
-                        rpId = BuildConfig.TURNKEY_RP_ID,
+                        rpId = turnkeyConfig.rpId,
                         createSubOrgParams = MethodCreateSubOrgParams(
                             emailOtpAuth = defaultSubOrgParams,
                             passkeyAuth = defaultSubOrgParams,

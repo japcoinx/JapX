@@ -12,7 +12,23 @@
 - `POST /api/videos/upload/multipart/presign-parts`
 - `POST /api/videos/upload/multipart/complete`
 - `POST /api/videos/upload/multipart/abort`
-- `GET /api/videos/{publicId}`
+- `GET /api/videos/{publicId}` — returns authoritative video metadata & engagement stats (`viewsCount`, `likesCount`, `bookmarksCount`/`savesCount`, `sharesCount`)
+- `POST /api/videos/{publicId}/view` — records a real-time view and returns updated engagement stats
+- `POST /api/videos/{publicId}/like` — toggles like for the current user and returns updated engagement stats
+- `POST /api/videos/{publicId}/bookmark` — toggles bookmark/save and returns updated engagement stats
+- `POST /api/videos/{publicId}/share` — records a share and returns updated engagement stats
+
+## JapX Pulse V1 discovery & analytics routes (`/api/v1/...`)
+- `GET /api/v1/feed/for-you` — hybrid personalized feed (40% Personal Interests, 20% Trending Topics, 15% New Creators, 15% Followed, 10% Surprise Discovery)
+- `GET /api/v1/feed/following`
+- `GET /api/v1/feed/trending`
+- `GET /api/v1/topics`
+- `GET /api/v1/topics/{id}/posts`
+- `POST /api/v1/engagement/view`
+- `POST /api/v1/engagement/like`
+- `POST /api/v1/engagement/save`
+- `POST /api/v1/engagement/share`
+- `GET /api/v1/creators/{id}/analytics`
 
 The API wraps responses in `ApiResponse` (`success`, `data`, `error`). The JWT filter accepts an `Authorization: Bearer <token>` header or auth cookie. JapX uses a real backend-issued JWT stored encrypted via Android Keystore (`JapXCloudSessionStore`).
 

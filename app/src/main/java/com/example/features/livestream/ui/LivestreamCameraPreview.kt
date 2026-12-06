@@ -10,6 +10,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
+import android.hardware.display.DisplayManager
 import android.media.MediaCodec
 import android.media.MediaRecorder
 import android.net.Uri
@@ -26,6 +27,8 @@ import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.DisplayOrientedMeteringPointFactory
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionFilter
@@ -33,6 +36,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +70,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -82,14 +87,16 @@ import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import com.japx.media.camera.CameraRecordingManager
-import com.japx.media.camera.StudioSharpnessMode
+import com.japx.media.camera.CameraShootingSettings
 import com.japx.media.camera.StudioResolutionPreset
+import com.japx.media.camera.StudioSharpnessMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Real CameraX Preview + GPU EGL14/MediaCodec broadcast pipeline for JapX Livestream Studio.
@@ -172,6 +179,12 @@ fun LivestreamCameraPreview(
 
                 override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
                     recordingManager.resizePreview(width, height)
+                    if (!isLive && !isRecordingActive) {
+                        val rot = display?.rotation ?: Surface.ROTATION_0
+                        boundPreview?.let { preview ->
+                            if (preview.targetRotation != rot) preview.targetRotation = rot
+                        }
+                    }
                 }
 
                 override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
@@ -185,14 +198,30 @@ fun LivestreamCameraPreview(
         }
     }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(context) {
         recordingManager.updateSharpness(StudioSharpnessMode.CRISP)
+        recordingManager.updateMirrorFrontRecording(false)
         recordingManager.setFirstFrameCallback {
             mainExecutor.execute {
                 onCameraReady(true)
             }
         }
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val displayListener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                if (!isLive && !isRecordingActive) {
+                    val rot = textureView.display?.rotation ?: return
+                    boundPreview?.let { preview ->
+                        if (preview.targetRotation != rot) preview.targetRotation = rot
+                    }
+                }
+            }
+        }
+        displayManager?.registerDisplayListener(displayListener, null)
         onDispose {
+            displayManager?.unregisterDisplayListener(displayListener)
             runCatching { recordingManager.cancelRecording() }
             runCatching { boundPreview?.setSurfaceProvider(null) }
             runCatching { cameraProvider?.unbindAll() }
@@ -229,12 +258,10 @@ fun LivestreamCameraPreview(
                         }
                         runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false) -> {
                             actualFront = false
-                            useFrontCamera = false
                             CameraSelector.DEFAULT_BACK_CAMERA
                         }
                         else -> {
                             actualFront = true
-                            useFrontCamera = true
                             CameraSelector.DEFAULT_FRONT_CAMERA
                         }
                     }
@@ -253,17 +280,18 @@ fun LivestreamCameraPreview(
                     }
 
                     val streamMap = chars?.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                    val combinedSizes = (
-                        (streamMap?.getOutputSizes(SurfaceTexture::class.java)?.filterNotNull().orEmpty()) +
-                            (streamMap?.getOutputSizes(MediaRecorder::class.java)?.filterNotNull().orEmpty()) +
+                    val previewSizes = streamMap?.getOutputSizes(SurfaceTexture::class.java)?.filterNotNull().orEmpty()
+                    val fallbackSizes = (
+                        (streamMap?.getOutputSizes(MediaRecorder::class.java)?.filterNotNull().orEmpty()) +
                             (streamMap?.getOutputSizes(MediaCodec::class.java)?.filterNotNull().orEmpty()) +
                             (streamMap?.getOutputSizes(ImageFormat.YUV_420_888)?.filterNotNull().orEmpty())
                         ).distinct()
+                    val primarySizes = previewSizes.ifEmpty { fallbackSizes }
 
                     val preset = StudioResolutionPreset.HD_720
-                    val targetSize = rankStreamSizes(combinedSizes, preset).firstOrNull()
+                    val targetSize = CameraShootingSettings.rankSizesForPreset(primarySizes, preset).firstOrNull()
                         ?: Size(preset.longSide, preset.shortSide)
-                    val isWidescreen = isWidescreenSize(targetSize)
+                    val isWidescreen = CameraShootingSettings.isWidescreenSize(targetSize)
                     val aspectStrategy = if (isWidescreen) {
                         AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
                     } else {
@@ -273,22 +301,21 @@ fun LivestreamCameraPreview(
                         .setAspectRatioStrategy(aspectStrategy)
                         .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
                         .setResolutionFilter(ResolutionFilter { supported, _ ->
-                            rankStreamSizes(supported, preset).toMutableList()
+                            CameraShootingSettings.rankSizesForPreset(supported, preset).toMutableList()
                         })
                         .build()
 
+                    val targetRotation = textureView.display?.rotation ?: Surface.ROTATION_0
                     val previewBuilder = Preview.Builder()
                         .setResolutionSelector(resolutionSelector)
-                        .setTargetRotation(textureView.display?.rotation ?: Surface.ROTATION_0)
+                        .setTargetRotation(targetRotation)
 
                     val isEmulator = isEmulatorDevice()
-                    if (!isEmulator && targetInfo != null) {
-                        val stabSupported = runCatching {
-                            Preview.getPreviewCapabilities(targetInfo).isStabilizationSupported
-                        }.getOrDefault(false)
-                        if (stabSupported) {
-                            previewBuilder.setPreviewStabilizationEnabled(true)
-                        }
+                    val stabSupported = !isEmulator && (targetInfo?.let {
+                        runCatching { Preview.getPreviewCapabilities(it).isStabilizationSupported }.getOrDefault(false)
+                    } ?: false)
+                    if (stabSupported) {
+                        previewBuilder.setPreviewStabilizationEnabled(true)
                     }
 
                     runCatching {
@@ -310,22 +337,70 @@ fun LivestreamCameraPreview(
                                     CaptureRequest.CONTROL_AF_MODE_AUTO
                                 )
                         }
-                        val edgeModes = chars?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
-                        if (CameraMetadata.EDGE_MODE_HIGH_QUALITY in edgeModes) {
+                        extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                        extender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                        val antibanding = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES) ?: IntArray(0)
+                        if (CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO in antibanding) {
                             extender.setCaptureRequestOption(
-                                CaptureRequest.EDGE_MODE,
-                                CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
+                                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
                             )
+                        }
+                        val edgeModes = chars?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
+                        when {
+                            CameraMetadata.EDGE_MODE_FAST in edgeModes ->
+                                extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                            CameraMetadata.EDGE_MODE_HIGH_QUALITY in edgeModes ->
+                                extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
                         }
                         val nrModes = chars?.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
                             ?: IntArray(0)
-                        if (CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL in nrModes) {
-                            extender.setCaptureRequestOption(
-                                CaptureRequest.NOISE_REDUCTION_MODE,
-                                CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL
-                            )
+                        when {
+                            CameraMetadata.NOISE_REDUCTION_MODE_FAST in nrModes ->
+                                extender.setCaptureRequestOption(
+                                    CaptureRequest.NOISE_REDUCTION_MODE,
+                                    CaptureRequest.NOISE_REDUCTION_MODE_FAST
+                                )
+                            CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in nrModes ->
+                                extender.setCaptureRequestOption(
+                                    CaptureRequest.NOISE_REDUCTION_MODE,
+                                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+                                )
+                        }
+                        if (!isEmulator && !stabSupported) {
+                            val videoStab = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+                                ?: IntArray(0)
+                            if (CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in videoStab) {
+                                extender.setCaptureRequestOption(
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                                )
+                            }
+                        }
+                        val bestFps = CameraShootingSettings.selectBestVideoFpsRange(
+                            chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                        )
+                        if (bestFps != null) {
+                            extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, bestFps)
                         }
                     }
+
+                    val initialSensorRot = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                    val displayDeg = when (targetRotation) {
+                        Surface.ROTATION_90 -> 90
+                        Surface.ROTATION_180 -> 180
+                        Surface.ROTATION_270 -> 270
+                        else -> 0
+                    }
+                    val initialRelativeRot = if (actualFront) {
+                        (initialSensorRot + displayDeg) % 360
+                    } else {
+                        (initialSensorRot - displayDeg + 360) % 360
+                    }
+                    recordingManager.updateTransformInfo(
+                        rotationDegrees = initialRelativeRot,
+                        frontMirror = actualFront
+                    )
 
                     val preview = previewBuilder.build()
                     preview.setSurfaceProvider(surfaceExecutor) { request ->
@@ -357,7 +432,7 @@ fun LivestreamCameraPreview(
 
                     val boundRes = preview.resolutionInfo?.resolution
                     val shortSide = boundRes?.let { minOf(it.width, it.height) } ?: preset.shortSide
-                    val useFit = isEmulator || shortSide < 720 || (boundRes != null && !isWidescreenSize(boundRes))
+                    val useFit = isEmulator && shortSide < 720
                     recordingManager.updateFraming(useFit)
 
                     hasFlashUnit = !actualFront && camera.cameraInfo.hasFlashUnit()
@@ -446,7 +521,28 @@ fun LivestreamCameraPreview(
     ) {
         if (hasPermissions) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(boundCamera) {
+                        detectTapGestures { offset ->
+                            val cam = boundCamera ?: return@detectTapGestures
+                            val disp = textureView.display ?: return@detectTapGestures
+                            if (textureView.width <= 0 || textureView.height <= 0) return@detectTapGestures
+                            val factory = DisplayOrientedMeteringPointFactory(
+                                disp,
+                                cam.cameraInfo,
+                                textureView.width.toFloat(),
+                                textureView.height.toFloat()
+                            )
+                            val action = FocusMeteringAction.Builder(
+                                factory.createPoint(offset.x, offset.y),
+                                FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB
+                            )
+                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                .build()
+                            runCatching { cam.cameraControl.startFocusAndMetering(action) }
+                        }
+                    },
                 factory = { textureView }
             )
 
@@ -552,28 +648,6 @@ fun LivestreamCameraPreview(
             }
         }
     }
-}
-
-private fun rankStreamSizes(sizes: List<Size>, preset: StudioResolutionPreset): List<Size> {
-    if (sizes.isEmpty()) return emptyList()
-    val desiredArea = (preset.longSide * preset.shortSide).toLong()
-    return sizes.sortedWith(
-        compareByDescending<Size> {
-            val s = minOf(it.width, it.height)
-            val l = maxOf(it.width, it.height)
-            if (s >= preset.shortSide && l <= 1920 && s <= 1080) 1 else 0
-        }.thenByDescending {
-            if (isWidescreenSize(it)) 1 else 0
-        }.thenBy {
-            kotlin.math.abs((it.width.toLong() * it.height.toLong()) - desiredArea)
-        }
-    )
-}
-
-private fun isWidescreenSize(size: Size): Boolean {
-    val longSide = maxOf(size.width, size.height).toFloat()
-    val shortSide = minOf(size.width, size.height).coerceAtLeast(1).toFloat()
-    return (longSide / shortSide) >= 1.55f
 }
 
 private fun isEmulatorDevice(): Boolean {

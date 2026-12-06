@@ -41,6 +41,7 @@ data class VideoEntity(
     val bookmarksCount: Int = 0,
     val isBookmarked: Boolean = false,
     val sharesCount: Int = 0,
+    val viewsCount: Int = 0,
     val isFollowingAuthor: Boolean = false,
     val authorAvatarUrl: String = "",
     val sourceWidthPx: Int = 0,
@@ -93,6 +94,18 @@ interface VideoDao {
 
     @Query("UPDATE short_videos SET sharesCount = sharesCount + 1 WHERE id = :videoId")
     suspend fun incrementSharesCount(videoId: String)
+
+    @Query("UPDATE short_videos SET viewsCount = viewsCount + 1 WHERE id = :videoId")
+    suspend fun incrementViewsCount(videoId: String)
+
+    @Query("UPDATE short_videos SET viewsCount = :viewsCount, likesCount = :likesCount, bookmarksCount = :bookmarksCount, sharesCount = :sharesCount WHERE id = :videoId")
+    suspend fun updateEngagementCounts(
+        videoId: String,
+        viewsCount: Int,
+        likesCount: Int,
+        bookmarksCount: Int,
+        sharesCount: Int
+    )
 
     @Query("UPDATE short_videos SET isFollowingAuthor = :isFollowing WHERE authorName = :authorName")
     suspend fun updateFollowForAuthor(authorName: String, isFollowing: Boolean)
@@ -584,6 +597,7 @@ class VideoRepository(private val videoDao: VideoDao) {
                 commentsCount = 1402,
                 bookmarksCount = 3120,
                 sharesCount = 890,
+                viewsCount = 184200,
                 isFollowingAuthor = true,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&q=80",
                 createdAt = now - 5_000L
@@ -601,6 +615,7 @@ class VideoRepository(private val videoDao: VideoDao) {
                 commentsCount = 1417,
                 bookmarksCount = 1940,
                 sharesCount = 615,
+                viewsCount = 142900,
                 isFollowingAuthor = false,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=200&q=80",
                 createdAt = now - 10_000L
@@ -618,13 +633,14 @@ class VideoRepository(private val videoDao: VideoDao) {
                 commentsCount = 1432,
                 bookmarksCount = 2750,
                 sharesCount = 740,
+                viewsCount = 119400,
                 isFollowingAuthor = true,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=200&q=80",
                 createdAt = now - 15_000L
             ),
             VideoEntity(
                 id = "seed_v4",
-                videoUri = "https://www.w3schools.com/html/mov_bbb.mp4",
+                videoUri = vibelyDemoUri,
                 thumbnailPath = "https://images.unsplash.com/photo-1542204165-65bf26472b9b?w=500&q=80",
                 authorName = "Crypto.Ninja",
                 isVerified = true,
@@ -635,15 +651,14 @@ class VideoRepository(private val videoDao: VideoDao) {
                 commentsCount = 1447,
                 bookmarksCount = 1520,
                 sharesCount = 430,
+                viewsCount = 96800,
                 isFollowingAuthor = false,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&q=80",
-                sourceWidthPx = 640,
-                sourceHeightPx = 360,
                 createdAt = now - 20_000L
             ),
             VideoEntity(
                 id = "seed_v5",
-                videoUri = "https://media.w3.org/2010/05/sintel/trailer.mp4",
+                videoUri = "https://flutter.github.io/assets-for-api-docs/assets/videos/butterfly.mp4",
                 thumbnailPath = "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=500&q=80",
                 authorName = "Jap.Official",
                 isVerified = true,
@@ -654,10 +669,9 @@ class VideoRepository(private val videoDao: VideoDao) {
                 commentsCount = 1462,
                 bookmarksCount = 4180,
                 sharesCount = 1120,
+                viewsCount = 165300,
                 isFollowingAuthor = true,
                 authorAvatarUrl = "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=200&q=80",
-                sourceWidthPx = 854,
-                sourceHeightPx = 480,
                 createdAt = now - 25_000L
             )
         )
@@ -666,7 +680,13 @@ class VideoRepository(private val videoDao: VideoDao) {
         } else {
             seedVideos.forEach { seed ->
                 val existing = videoDao.getVideoById(seed.id)
-                if (existing != null && (existing.videoUri.contains("commondatastorage.googleapis.com") || existing.videoUri.contains("320x180"))) {
+                if (existing != null && (
+                        existing.videoUri.contains("commondatastorage.googleapis.com") ||
+                        existing.videoUri.contains("320x180") ||
+                        existing.videoUri.contains("w3schools.com") ||
+                        existing.videoUri.contains("media.w3.org")
+                    )
+                ) {
                     videoDao.insertVideo(existing.copy(videoUri = seed.videoUri))
                 }
             }
@@ -749,6 +769,26 @@ class VideoRepository(private val videoDao: VideoDao) {
         videoDao.incrementSharesCount(videoId)
     }
 
+    suspend fun recordView(videoId: String) {
+        videoDao.incrementViewsCount(videoId)
+    }
+
+    suspend fun applyCloudEngagement(
+        videoId: String,
+        viewsCount: Int,
+        likesCount: Int,
+        bookmarksCount: Int,
+        sharesCount: Int
+    ) {
+        videoDao.updateEngagementCounts(
+            videoId = videoId,
+            viewsCount = viewsCount,
+            likesCount = likesCount,
+            bookmarksCount = bookmarksCount,
+            sharesCount = sharesCount
+        )
+    }
+
     suspend fun toggleFollowAuthor(authorName: String, currentlyFollowing: Boolean) {
         videoDao.updateFollowForAuthor(authorName, !currentlyFollowing)
     }
@@ -807,6 +847,7 @@ fun VideoEntity.toVideoModel(): VideoModel = VideoModel(
     bookmarksCount = bookmarksCount,
     isBookmarked = isBookmarked,
     sharesCount = sharesCount,
+    viewsCount = viewsCount,
     isFollowingAuthor = isFollowingAuthor,
     authorAvatarUrl = authorAvatarUrl,
     sourceWidthPx = sourceWidthPx,

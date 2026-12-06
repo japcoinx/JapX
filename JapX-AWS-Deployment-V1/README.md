@@ -6,17 +6,21 @@
 **Aurora DSQL Cluster:** `dsql-cluster-1` (`xjujcv7wb5dfmxb5mz7zugk6si`)  
 **Aurora DSQL Endpoint:** `xjujcv7wb5dfmxb5mz7zugk6si.dsql.us-east-1.on.aws`  
 **Aurora DSQL ARN:** `arn:aws:dsql:us-east-1:588743268110:cluster/xjujcv7wb5dfmxb5mz7zugk6si`  
-**API Gateway URL:** `https://r6j71u7crc.execute-api.us-east-1.amazonaws.com`  
-**API Gateway ARN:** `arn:aws:apigateway:us-east-1::/apis/r6j71u7crc`  
-**API hostname (future upgrade):** `api.japx.app` (optional — JapX Android defaults directly to the HTTPS API Gateway endpoint above)
+**REST API Gateway (`ohq7kl23r2`):** `https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx`  
+**REST API Gateway ARN:** `arn:aws:apigateway:us-east-1::/restapis/ohq7kl23r2` (`PARENT_ID=bdwwsq`, `/Japx/{proxy+}`)  
+**VPC Link (`Japx`):** `h9qc91` (`vpc-0c55c1b2caade8cb9`)  
+**ALB (`JapX`):** `http://JapX-505035222.us-east-1.elb.amazonaws.com`  
+**ALB ARN:** `arn:aws:elasticloadbalancing:us-east-1:588743268110:loadbalancer/app/JapX/e68d8490114a3811`  
+**API hostname (future upgrade):** `api.japx.app` (optional — JapX Android defaults directly to the REST API Gateway endpoint above with one-tap fallback to Direct ALB)
 
-This is an infrastructure and deployment starter pack prepared for the `JapX` Android app and `Vibely` Spring Boot backend. It contains **no** long-lived AWS credentials, and the Android app never connects directly to Aurora DSQL—it talks exclusively over HTTPS to `https://r6j71u7crc.execute-api.us-east-1.amazonaws.com/` (or custom domain `https://api.japx.app/` later) and presigned S3 URLs.
+This is an infrastructure and deployment starter pack prepared for the `JapX` Android app and `Vibely` Spring Boot backend. It contains **no** long-lived AWS credentials, and the Android app never connects directly to Aurora DSQL—it talks exclusively to `https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx/` (or `http://JapX-505035222.us-east-1.elb.amazonaws.com/`, or custom domain `https://api.japx.app/` later) and presigned S3 URLs.
 
 ## Files
 - `infra/japx-aws.yaml` — CloudFormation starter for VPC, public ALB, private ECS Fargate tasks, Aurora DSQL IAM database integration (plus optional `rds-postgres` mode), encrypted private S3 bucket, Secrets Manager secrets, and CloudWatch logs.
 - `backend/Dockerfile.aws` — Maven build + Java 17 runtime + FFmpeg.
 - `scripts/aws-preflight.sh` — checks the current AWS CLI account, selected region (`us-east-1`), existence of `JapX` IAM role, and status of `dsql-cluster-1`.
 - `scripts/build-and-push.sh` — creates ECR repository if needed, builds, and pushes backend image.
+- `scripts/wire-apigateway-alb.sh` — waits for VPC Link `h9qc91` (`vpc-0c55c1b2caade8cb9`) to become `AVAILABLE`, connects REST API Gateway `ohq7kl23r2` (`/Japx/{proxy+}` under `bdwwsq`) to ALB `JapX` (`JapX-505035222.us-east-1.elb.amazonaws.com`), and deploys the `prod` stage.
 - `iam/JapX-role-review.md` — IAM verification checklist for the deployment role and ECS TaskRole.
 - `docs/API-INTEGRATION.md` — confirmed Vibely endpoints and JapX Android integration requirements.
 - `android/Integration-Checklist.md` — Android integration checklist.

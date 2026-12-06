@@ -78,8 +78,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -88,13 +86,18 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.example.core.network.JapXCloudApiClient
+import com.example.core.network.JapXCloudSessionStore
+import com.example.core.network.JapXPlaybackUrlResolver
 import com.example.services.video.VideoService
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Gold500
 import com.example.ui.theme.Slate50
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,6 +109,7 @@ fun ShortVideoPlayer(
     videoUrl: String,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
+    publicId: String? = null,
     keepPlayerAllocated: Boolean = isPlaying,
     thumbnailUrl: String = "",
     posterBitmap: Bitmap? = null,
@@ -123,6 +127,7 @@ fun ShortVideoPlayer(
     showProgressBar: Boolean = true,
     enableTapToPause: Boolean = true,
     onPlaybackActiveChanged: ((Boolean) -> Unit)? = null,
+    onWatchProgress: ((watchedMs: Long, durationMs: Long, isReplay: Boolean) -> Unit)? = null,
     onDoubleTap: ((Offset) -> Unit)? = null,
     onVideoEnded: (() -> Unit)? = null
 ) {
@@ -164,9 +169,15 @@ fun ShortVideoPlayer(
     val currentRepeatVideo by rememberUpdatedState(repeatVideo)
     val currentIsPlaying by rememberUpdatedState(isPlaying)
     val currentOnPlaybackActiveChanged by rememberUpdatedState(onPlaybackActiveChanged)
+    val currentOnWatchProgress by rememberUpdatedState(onWatchProgress)
 
-    var activeUrl by remember { mutableStateOf(videoUrl) }
+    val currentPublicId by rememberUpdatedState(publicId)
+    val initialResolvedUrl = remember(videoUrl) { JapXPlaybackUrlResolver.resolve(videoUrl) }
+
+    var activeUrl by remember { mutableStateOf(initialResolvedUrl) }
+    var triedSignedUrlRefresh by remember { mutableStateOf(false) }
     var triedVibelyFallback by remember { mutableStateOf(false) }
+    var urlRefreshAttempt by remember { mutableIntStateOf(0) }
     var isUserPaused by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
@@ -175,13 +186,45 @@ fun ShortVideoPlayer(
         mutableStateOf(prefersInitialContain)
     }
 
-    LaunchedEffect(videoUrl) {
-        activeUrl = videoUrl
+    LaunchedEffect(videoUrl, publicId) {
+        activeUrl = JapXPlaybackUrlResolver.resolve(videoUrl)
+        triedSignedUrlRefresh = false
         triedVibelyFallback = false
+        urlRefreshAttempt = 0
         isUserPaused = false
         hasError = false
         isFirstFrameRendered = false
         isLandscapeVideo = prefersInitialContain
+    }
+
+    LaunchedEffect(urlRefreshAttempt) {
+        if (urlRefreshAttempt <= 0) return@LaunchedEffect
+        val targetPublicId = currentPublicId?.takeIf { it.isNotBlank() }
+        val demoUri = VideoService.buildVibelyDemoUri(context.packageName)
+        if (targetPublicId != null && JapXCloudSessionStore.isCloudConfigured()) {
+            val freshUrl = withContext(Dispatchers.IO) {
+                runCatching {
+                    val response = JapXCloudApiClient.api().getVideo(targetPublicId)
+                    if (response.isSuccessful) {
+                        val dto = JapXCloudApiClient.unwrap(response, "Refresh video playback URL")
+                        JapXPlaybackUrlResolver.resolve(dto.resolvedVideoUrl())
+                    } else {
+                        ""
+                    }
+                }.getOrDefault("")
+            }
+            if (freshUrl.isNotBlank() && freshUrl != activeUrl) {
+                activeUrl = freshUrl
+                return@LaunchedEffect
+            }
+        }
+        if (!triedVibelyFallback && activeUrl != demoUri) {
+            triedVibelyFallback = true
+            activeUrl = demoUri
+        } else {
+            isBuffering = false
+            hasError = true
+        }
     }
 
     // Notify parent (e.g. spinning Vibely music disc) when playback actually spins
@@ -209,12 +252,7 @@ fun ShortVideoPlayer(
     }
 
     val exoPlayer = remember(context) {
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
-            .setUserAgent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(8_000)
-            .setReadTimeoutMs(8_000)
-        val dataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val dataSourceFactory = JapXPlaybackUrlResolver.createDataSourceFactory(context)
         val trackSelector = DefaultTrackSelector(context).apply {
             parameters = buildUponParameters()
                 .setForceHighestSupportedBitrate(true)
@@ -282,6 +320,19 @@ fun ShortVideoPlayer(
                 isBuffering = false
             }
 
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    val dur = exoPlayer.duration
+                    if (dur > 0L) {
+                        currentOnWatchProgress?.invoke(dur, dur, true)
+                    }
+                }
+            }
+
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
                     isLandscapeVideo = videoSize.width >= videoSize.height
@@ -293,13 +344,32 @@ fun ShortVideoPlayer(
                 if (playbackState == Player.STATE_READY) {
                     hasError = false
                 } else if (playbackState == Player.STATE_ENDED && !currentRepeatVideo) {
+                    val dur = exoPlayer.duration
+                    if (dur > 0L) {
+                        currentOnWatchProgress?.invoke(dur, dur, false)
+                    }
                     currentOnVideoEnded?.invoke()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 val demoUri = VideoService.buildVibelyDemoUri(context.packageName)
-                if (!triedVibelyFallback && activeUrl != demoUri && activeUrl.startsWith("http")) {
+                val httpStatus = JapXPlaybackUrlResolver.extractHttpResponseCode(error)
+                if (
+                    (httpStatus == 401 || httpStatus == 403) &&
+                    !triedSignedUrlRefresh &&
+                    !currentPublicId.isNullOrBlank() &&
+                    activeUrl.startsWith("http", ignoreCase = true) &&
+                    JapXCloudSessionStore.isCloudConfigured()
+                ) {
+                    triedSignedUrlRefresh = true
+                    isBuffering = true
+                    urlRefreshAttempt += 1
+                } else if (
+                    !triedVibelyFallback &&
+                    activeUrl != demoUri &&
+                    (activeUrl.startsWith("http", ignoreCase = true) || activeUrl.isBlank())
+                ) {
                     triedVibelyFallback = true
                     activeUrl = demoUri
                 } else {
@@ -322,6 +392,11 @@ fun ShortVideoPlayer(
         lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
 
         onDispose {
+            val pos = exoPlayer.currentPosition
+            val dur = exoPlayer.duration
+            if (dur > 0L && pos > 0L) {
+                currentOnWatchProgress?.invoke(pos, dur, false)
+            }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             exoPlayer.removeListener(listener)
             runCatching { exoPlayer.clearVideoSurface() }
@@ -469,6 +544,10 @@ fun ShortVideoPlayer(
                     onClick = {
                         hasError = false
                         isBuffering = true
+                        triedSignedUrlRefresh = false
+                        triedVibelyFallback = false
+                        urlRefreshAttempt = 0
+                        activeUrl = JapXPlaybackUrlResolver.resolve(videoUrl)
                         exoPlayer.prepare()
                         exoPlayer.playWhenReady = true
                     },

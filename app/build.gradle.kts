@@ -17,22 +17,16 @@ android {
     applicationId = "com.aistudio.japx.rxtz"
     minSdk = 28
     targetSdk = 36
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 3
+    versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    val defaultAwsApiUrl = "https://r6j71u7crc.execute-api.us-east-1.amazonaws.com"
-    val defaultAwsApiGatewayArn = "arn:aws:apigateway:us-east-1::/apis/r6j71u7crc"
+    val defaultApiBaseUrl = "https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx"
     val configuredApiBaseUrl = ((project.findProperty("API_BASE_URL") as? String)
       ?: System.getenv("API_BASE_URL")
-      ?: (project.findProperty("AWS_CLOUD_URL") as? String)
-      ?: System.getenv("AWS_CLOUD_URL")
       ?: (project.findProperty("VIBELY_API_BASE_URL") as? String)
       ?: System.getenv("VIBELY_API_BASE_URL")
-      ?: defaultAwsApiUrl).trim()
-    val configuredApiGatewayArn = ((project.findProperty("AWS_API_GATEWAY_ARN") as? String)
-      ?: System.getenv("AWS_API_GATEWAY_ARN")
-      ?: defaultAwsApiGatewayArn).trim()
+      ?: defaultApiBaseUrl).trim()
     val normalizedApiBaseUrl = when {
       configuredApiBaseUrl.isBlank() -> ""
       configuredApiBaseUrl.endsWith("/") -> configuredApiBaseUrl
@@ -40,9 +34,9 @@ android {
     }
     buildConfigField("String", "API_BASE_URL", "\"$normalizedApiBaseUrl\"")
     buildConfigField("String", "VIBELY_API_BASE_URL", "\"$normalizedApiBaseUrl\"")
-    buildConfigField("String", "AWS_API_GATEWAY_ARN", "\"$configuredApiGatewayArn\"")
-    buildConfigField("String", "AWS_REGION", "\"us-east-1\"")
     buildConfigField("String", "TURNKEY_ORGANIZATION_ID", "\"6dd9f69d-a22e-47cc-b521-a80456520b08\"")
+    buildConfigField("String", "DEFAULT_TURNKEY_AUTH_PROXY_CONFIG_ID", "\"01a24191-c80b-7ba5-b04c-f7ed52f00098\"")
+    buildConfigField("String", "DEFAULT_TURNKEY_RP_ID", "\"aistudio.japx.app\"")
   }
 
   signingConfigs {

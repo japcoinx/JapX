@@ -32,11 +32,34 @@ object Destinations {
     const val CHAT = "chat/{creatorName}"
     const val USER_PROFILE = "user_profile/{userId}"
     const val JAPX_CONNECT = "japx_connect"
+    const val PULSE = "japx_pulse"
 }
 
 @Composable
-fun AppNavigation(navController: NavHostController, pagerState: androidx.compose.foundation.pager.PagerState) {
+fun AppNavigation(
+    navController: NavHostController,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    pendingDeepLinkUri: String? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(pendingDeepLinkUri) {
+        val raw = pendingDeepLinkUri ?: return@LaunchedEffect
+        val target = DeepLinkRouter.parse(raw)
+        onDeepLinkConsumed()
+        when (target) {
+            is DeepLinkTarget.PagerTab -> {
+                navController.popBackStack(Destinations.PAGER, inclusive = false)
+                pagerState.animateScrollToPage(target.pageIndex)
+            }
+            is DeepLinkTarget.Route -> {
+                navController.navigate(target.destinationRoute) {
+                    launchSingleTop = true
+                }
+            }
+            null -> Unit
+        }
+    }
     NavHost(navController = navController, startDestination = Destinations.PAGER) {
         composable(Destinations.PAGER) {
             HorizontalPager(
@@ -54,6 +77,9 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                         },
                         onNavigateToLivestream = {
                             navController.navigate(Destinations.LIVESTREAM)
+                        },
+                        onNavigateToPulse = {
+                            navController.navigate(Destinations.PULSE)
                         },
                         onUploadVideo = {
                             com.example.core.data.PendingUploadUriStore.set(null)
@@ -77,6 +103,7 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
                         onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) },
                         onNavigateToJapXConnect = { navController.navigate(Destinations.JAPX_CONNECT) },
                         onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) },
+                        onNavigateToPulse = { navController.navigate(Destinations.PULSE) },
                         onMessage = { navController.navigate("chat/japcoinx") },
                         onUploadVideo = { navController.navigate(Destinations.UPLOAD_VIDEO) }
                     )
@@ -141,6 +168,17 @@ fun AppNavigation(navController: NavHostController, pagerState: androidx.compose
             com.example.features.connect.ui.JapXConnectScreen(
                 onBack = { navController.popBackStack() },
                 onNavigateToChat = { navController.navigate("chat/${android.net.Uri.encode(it)}") }
+            )
+        }
+        composable(Destinations.PULSE) {
+            com.example.features.pulse.ui.JapXPulseScreen(
+                onBack = { navController.popBackStack() },
+                onWatchInFeed = {
+                    navController.popBackStack(Destinations.PAGER, inclusive = false)
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(0)
+                    }
+                }
             )
         }
         composable(Destinations.JAP_ID) {

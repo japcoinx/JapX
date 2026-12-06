@@ -88,6 +88,10 @@ data class JapXCameraUiState(
     val zoomRatio: Float = 1f,
     val minZoomRatio: Float = 1f,
     val maxZoomRatio: Float = 1f,
+    val exposureIndex: Int = 0,
+    val exposureMinIndex: Int = 0,
+    val exposureMaxIndex: Int = 0,
+    val mirrorFrontRecording: Boolean = false,
     val errorMessage: String? = null,
     val isEmulatorVirtualScene: Boolean = false,
     val tunedBitrateMbps: Int = 0
@@ -130,7 +134,8 @@ class JapXCameraController : ViewModel() {
         val continuousAf = plan.focusMode == "continuous_video"
         _uiState.update { state ->
             state.copy(
-                preset = if (!userPickedPreset) targetPreset else state.preset,
+                // Do not disrupt an already-active camera session with a mid-preview rebind
+                preset = if (!userPickedPreset && !state.isReady) targetPreset else state.preset,
                 tunedBitrateMbps = plan.targetBitrateMbps,
                 useContinuousAf = continuousAf
             )
@@ -244,6 +249,41 @@ class JapXCameraController : ViewModel() {
         }
     }
 
+    fun zoomBy(scaleFactor: Float) {
+        val state = _uiState.value
+        val next = (state.zoomRatio * scaleFactor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        if (next != state.zoomRatio) {
+            runCatching { boundCamera?.cameraControl?.setZoomRatio(next) }
+            _uiState.update { it.copy(zoomRatio = next) }
+        }
+    }
+
+    fun setExposureIndex(index: Int) {
+        val state = _uiState.value
+        val clamped = index.coerceIn(state.exposureMinIndex, state.exposureMaxIndex)
+        if (clamped != state.exposureIndex) {
+            runCatching { boundCamera?.cameraControl?.setExposureCompensationIndex(clamped) }
+            _uiState.update { it.copy(exposureIndex = clamped) }
+        }
+    }
+
+    fun toggleMirrorFrontRecording() {
+        if (_uiState.value.isRecording) return
+        val next = !_uiState.value.mirrorFrontRecording
+        recordingManager.updateMirrorFrontRecording(next)
+        _uiState.update { it.copy(mirrorFrontRecording = next) }
+    }
+
+    fun updateDisplayRotation(rotation: Int) {
+        val state = _uiState.value
+        if (state.isRecording || state.isFinalizing) return
+        boundPreview?.let { preview ->
+            if (preview.targetRotation != rotation) {
+                preview.targetRotation = rotation
+            }
+        }
+    }
+
     fun focusAt(textureView: TextureView, x: Float, y: Float) {
         val cam = boundCamera ?: return
         val display = textureView.display ?: return
@@ -347,11 +387,10 @@ class JapXCameraController : ViewModel() {
                 val previewSizes = streamMap?.getOutputSizes(SurfaceTexture::class.java)?.filterNotNull().orEmpty()
                 val mediaSizes = streamMap?.getOutputSizes(MediaRecorder::class.java)?.filterNotNull().orEmpty()
                 val codecSizes = streamMap?.getOutputSizes(MediaCodec::class.java)?.filterNotNull().orEmpty()
-                val highResSizes = streamMap?.getHighResolutionOutputSizes(ImageFormat.PRIVATE)?.filterNotNull().orEmpty()
                 val yuvSizes = streamMap?.getOutputSizes(ImageFormat.YUV_420_888)?.filterNotNull().orEmpty()
-                val combinedSizes = (previewSizes + mediaSizes + codecSizes + highResSizes + yuvSizes).distinct()
+                val primarySizes = previewSizes.ifEmpty { (mediaSizes + codecSizes + yuvSizes).distinct() }
                 val targetSize = pickSharpPreviewSize(
-                    previewSizes = combinedSizes,
+                    previewSizes = primarySizes,
                     preset = currentState.preset
                 ) ?: Size(currentState.preset.longSide, currentState.preset.shortSide)
 
@@ -410,42 +449,52 @@ class JapXCameraController : ViewModel() {
 
                     val edgeModes = chars?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
                     when {
-                        CameraMetadata.EDGE_MODE_HIGH_QUALITY in edgeModes ->
-                            extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
                         CameraMetadata.EDGE_MODE_FAST in edgeModes ->
                             extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
+                        CameraMetadata.EDGE_MODE_HIGH_QUALITY in edgeModes ->
+                            extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
                     }
 
-                    // Prefer MINIMAL spatial/temporal noise reduction to preserve sharp detail instead of smearing
+                    // Prefer FAST denoising so 30fps video shooting stays clean without stalling frame cadence
                     val nrModes = chars?.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES) ?: IntArray(0)
                     when {
-                        CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL in nrModes ->
-                            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL)
-                        CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in nrModes ->
-                            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
                         CameraMetadata.NOISE_REDUCTION_MODE_FAST in nrModes ->
                             extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
+                        CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in nrModes ->
+                            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+                        CameraMetadata.NOISE_REDUCTION_MODE_MINIMAL in nrModes ->
+                            extender.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_MINIMAL)
                     }
 
                     val shadingModes = chars?.get(CameraCharacteristics.SHADING_AVAILABLE_MODES) ?: IntArray(0)
-                    if (CameraMetadata.SHADING_MODE_HIGH_QUALITY in shadingModes) {
+                    if (CameraMetadata.SHADING_MODE_FAST in shadingModes) {
+                        extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE, CaptureRequest.SHADING_MODE_FAST)
+                    } else if (CameraMetadata.SHADING_MODE_HIGH_QUALITY in shadingModes) {
                         extender.setCaptureRequestOption(CaptureRequest.SHADING_MODE, CaptureRequest.SHADING_MODE_HIGH_QUALITY)
                     }
 
                     val tonemapModes = chars?.get(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: IntArray(0)
-                    if (CameraMetadata.TONEMAP_MODE_HIGH_QUALITY in tonemapModes) {
+                    if (CameraMetadata.TONEMAP_MODE_FAST in tonemapModes) {
+                        extender.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_FAST)
+                    } else if (CameraMetadata.TONEMAP_MODE_HIGH_QUALITY in tonemapModes) {
                         extender.setCaptureRequestOption(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_HIGH_QUALITY)
                     }
 
                     val aberrationModes = chars?.get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES) ?: IntArray(0)
-                    if (CameraMetadata.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY in aberrationModes) {
+                    if (CameraMetadata.COLOR_CORRECTION_ABERRATION_MODE_FAST in aberrationModes) {
+                        extender.setCaptureRequestOption(
+                            CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
+                            CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_FAST
+                        )
+                    } else if (CameraMetadata.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY in aberrationModes) {
                         extender.setCaptureRequestOption(
                             CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
                             CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY
                         )
                     }
 
-                    if (!isEmulator) {
+                    // Do not overwrite PreviewStabilization with legacy ON mode when preview stabilization is already active
+                    if (!isEmulator && !supportsStab) {
                         val videoStabModes = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES) ?: IntArray(0)
                         if (CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in videoStabModes) {
                             extender.setCaptureRequestOption(
@@ -455,15 +504,31 @@ class JapXCameraController : ViewModel() {
                         }
                     }
 
-                    val fpsRanges = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES).orEmpty()
-                    val bestFps = fpsRanges.filterNotNull()
-                        .filter { it.upper >= 24 }
-                        .maxByOrNull { (it.upper * 100) + it.lower }
+                    val fpsRanges = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+                    val bestFps = CameraShootingSettings.selectBestVideoFpsRange(fpsRanges)
                     if (bestFps != null) {
                         selectedFpsUpper = bestFps.upper
                         extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, bestFps)
                     }
                 }
+
+                val initialSensorRot = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+                val fallbackRot = when (targetRotation) {
+                    Surface.ROTATION_90 -> 90
+                    Surface.ROTATION_180 -> 180
+                    Surface.ROTATION_270 -> 270
+                    else -> 0
+                }
+                val initialRelativeRot = if (useFront) {
+                    (initialSensorRot + fallbackRot) % 360
+                } else {
+                    (initialSensorRot - fallbackRot + 360) % 360
+                }
+                recordingManager.updateTransformInfo(
+                    rotationDegrees = initialRelativeRot,
+                    frontMirror = useFront
+                )
+                recordingManager.updateMirrorFrontRecording(currentState.mirrorFrontRecording)
 
                 val preview = previewBuilder.build()
                 preview.setSurfaceProvider(surfaceExecutor) { request ->
@@ -497,7 +562,7 @@ class JapXCameraController : ViewModel() {
                 val resLabel = formatResolutionLabel(boundRes, currentState.preset, selectedFpsUpper)
                 val autoFit = if (!userPickedFraming) {
                     val shortSide = boundRes?.let { minOf(it.width, it.height) } ?: currentState.preset.shortSide
-                    isEmulator || shortSide < 720 || (boundRes != null && !isWidescreenRatio(boundRes))
+                    isEmulator && shortSide < 720
                 } else {
                     currentState.useFitFraming
                 }
@@ -513,6 +578,17 @@ class JapXCameraController : ViewModel() {
                 val maxZ = zoomState?.maxZoomRatio ?: 1f
                 val clampedZoom = 1f.coerceIn(minZ, maxZ)
                 camera.cameraControl.setZoomRatio(clampedZoom)
+
+                val expState = camera.cameraInfo.exposureState
+                val expRange = expState.exposureCompensationRange
+                val expMin = if (expState.isExposureCompensationSupported) expRange.lower else 0
+                val expMax = if (expState.isExposureCompensationSupported) expRange.upper else 0
+                val expIdx = if (expState.isExposureCompensationSupported) {
+                    currentState.exposureIndex.coerceIn(expMin, expMax)
+                } else 0
+                if (expState.isExposureCompensationSupported && expIdx != 0) {
+                    runCatching { camera.cameraControl.setExposureCompensationIndex(expIdx) }
+                }
 
                 val activeSensorSummary = buildString {
                     val activeDesc = chosenSensor ?: sensors.firstOrNull { it.cameraId == cameraId }
@@ -541,14 +617,11 @@ class JapXCameraController : ViewModel() {
                         minZoomRatio = minZ,
                         maxZoomRatio = maxZ,
                         zoomRatio = clampedZoom,
+                        exposureIndex = expIdx,
+                        exposureMinIndex = expMin,
+                        exposureMaxIndex = expMax,
                         isReady = true
                     )
-                }
-
-                textureView.post {
-                    if (textureView.width > 0 && textureView.height > 0) {
-                        focusAt(textureView, textureView.width / 2f, textureView.height / 2f)
-                    }
                 }
             } catch (e: Exception) {
                 _uiState.update {
@@ -637,34 +710,11 @@ class JapXCameraController : ViewModel() {
     }
 
     private fun rankSizesForPreset(sizes: List<Size>, preset: StudioResolutionPreset): List<Size> {
-        if (sizes.isEmpty()) return emptyList()
-        val maxTargetLong = if (preset == StudioResolutionPreset.FHD_1080) 2560 else 1920
-        val maxTargetShort = if (preset == StudioResolutionPreset.FHD_1080) 1440 else 1080
-        val desiredArea = (preset.longSide * preset.shortSide).toLong()
-        return sizes.sortedWith(
-            compareByDescending<Size> {
-                val s = minOf(it.width, it.height)
-                val l = maxOf(it.width, it.height)
-                // Prefer supersampled or exact preset resolutions without going to slow 4K
-                if (s >= preset.shortSide && l <= maxTargetLong && s <= maxTargetShort) 1 else 0
-            }.thenByDescending {
-                val s = minOf(it.width, it.height)
-                if (s >= 720) 1 else 0
-            }.thenByDescending {
-                if (isWidescreenRatio(it)) 1 else 0
-            }.thenBy {
-                val area = (it.width * it.height).toLong()
-                kotlin.math.abs(area - desiredArea)
-            }.thenByDescending {
-                it.width * it.height
-            }
-        )
+        return CameraShootingSettings.rankSizesForPreset(sizes, preset)
     }
 
     private fun isWidescreenRatio(size: Size): Boolean {
-        val longSide = maxOf(size.width, size.height).toFloat()
-        val shortSide = minOf(size.width, size.height).coerceAtLeast(1).toFloat()
-        return (longSide / shortSide) >= 1.55f
+        return CameraShootingSettings.isWidescreenSize(size)
     }
 
     private fun formatResolutionLabel(size: Size?, preset: StudioResolutionPreset, fps: Int): String {
