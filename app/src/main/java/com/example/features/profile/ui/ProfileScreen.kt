@@ -163,9 +163,7 @@ import com.patrykandpatrick.vico.compose.m3.style.m3ChartStyle
 
 
 @OptIn(ExperimentalMaterial3Api::class)
-
 @Composable
-
 fun ProfileScreen(
     onNavigateToWallet: () -> Unit = {},
     onNavigateToMarketplace: () -> Unit = {},
@@ -174,45 +172,41 @@ fun ProfileScreen(
     onNavigateToJapXConnect: () -> Unit = {},
     onNavigateToLivestream: () -> Unit = {},
     onNavigateToPulse: () -> Unit = {},
+    onNavigateToUserProfile: (String) -> Unit = {},
     onMessage: () -> Unit = {},
     onUploadVideo: () -> Unit = {}
 ) {
-    var isFollowing by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(context) {
+        com.example.core.data.SocialProfileRepository.init(context)
+    }
+
+    val profileState by com.example.core.data.SocialProfileRepository.profileState.collectAsState()
+    val followersList by com.example.core.data.SocialProfileRepository.followers.collectAsState()
+    val followingList by com.example.core.data.SocialProfileRepository.following.collectAsState()
+    val syncStatusLabel by com.example.core.data.SocialProfileRepository.syncStatusLabel.collectAsState()
+
     var isRefreshing by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(true) }
-    var displayName by remember { mutableStateOf("Japcoin X") }
-    var bio by remember { mutableStateOf("Digital creator & AI enthusiast \nBuilding the future of short-form video") }
-    var profilePicture by remember { mutableStateOf("https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80") }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showQuickAddLinkDialog by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showDomainMarketplace by remember { mutableStateOf(false) }
-    var isVerified by remember { mutableStateOf(true) }
-    var isJapIdConnected by remember { mutableStateOf(true) }
-    var accountType by remember { mutableStateOf("Creator") }
-    var bioLinks by remember { mutableStateOf(listOf<String>()) }
+    var showConnectionsSheet by remember { mutableStateOf(false) }
+    var activeConnectionsTab by remember { mutableStateOf(ConnectionsTab.FOLLOWERS) }
 
-    LaunchedEffect(Unit) {
-        delay(1500) // Simulate initial load
-        isLoading = false
-    }
+    val displayName = profileState.displayName
+    val bio = profileState.bio
+    val profilePicture = profileState.profilePicture
+    val isVerified = profileState.isVerified
+    val isJapIdConnected = profileState.isJapIdConnected
+    val accountType = profileState.accountType
+    val bioLinks = profileState.bioLinks
 
-    if (isRefreshing) {
-        LaunchedEffect(true) {
-            delay(1500) // Simulate network request
-            isRefreshing = false
-        }
-    }
-
-    val videoThumbnails = listOf(
-        "https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=500&q=80",
-        "https://images.unsplash.com/photo-1616469829941-c7200edec809?w=500&q=80",
-        "https://images.unsplash.com/photo-1516280440502-124b61b58a14?w=500&q=80",
-        "https://images.unsplash.com/photo-1542204165-65bf26472b9b?w=500&q=80",
-        "https://images.unsplash.com/photo-1533422902779-babfac307e0c?w=500&q=80",
-        "https://images.unsplash.com/photo-1576401017056-8a7be76cb307?w=500&q=80",
-        "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&q=80",
-        "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=500&q=80"
-    )
+    val followersCount = maxOf(followersList.size, profileState.cloudFollowersCount ?: 0)
+    val followingCount = maxOf(followingList.size, profileState.cloudFollowingCount ?: 0)
 
     val digitalAssets = listOf(
         DigitalAsset("1", "Neon Dreams", "https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=500&q=80", true, 150.0),
@@ -224,8 +218,6 @@ fun ProfileScreen(
     var selectedTab by remember { mutableStateOf(0) }
     val tabs = listOf("Videos", "Digital Assets")
 
-    val themeMode = com.example.ui.theme.LocalThemeMode.current
-    val context = androidx.compose.ui.platform.LocalContext.current
     val videoRepository = remember(context) {
         com.example.core.data.VideoRepository(com.example.core.data.AppDatabase.getDatabase(context).videoDao())
     }
@@ -233,19 +225,33 @@ fun ProfileScreen(
     var selectedVideoToPlay by remember { mutableStateOf<com.example.services.video.VideoModel?>(null) }
 
     LaunchedEffect(Unit) {
-        videoRepository.ensureSeeded()
+        videoRepository.ensureSeeded(context.packageName)
+    }
+
+    LaunchedEffect(allProfileVideos) {
+        if (allProfileVideos.isNotEmpty()) {
+            com.example.core.data.SocialProfileRepository.seedFromVideos(allProfileVideos)
+        }
+    }
+
+    // Real-time background polling for followers, following, and cloud profile sync
+    LaunchedEffect(Unit) {
+        while (true) {
+            com.example.core.data.SocialProfileRepository.syncFromCloud()
+            delay(6_000L)
+        }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { 
+                title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         com.example.ui.components.JapXBrandLogo(
                             modifier = Modifier.size(28.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("@japcoinx", fontWeight = FontWeight.Bold)
+                        Text(profileState.handle, fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -278,253 +284,382 @@ fun ProfileScreen(
     ) { padding ->
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = isRefreshing,
-            onRefresh = { isRefreshing = true },
+            onRefresh = {
+                isRefreshing = true
+                coroutineScope.launch {
+                    com.example.core.data.SocialProfileRepository.syncFromCloud()
+                    isRefreshing = false
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            if (isLoading) {
-                ProfileSkeleton()
-            } else {
-                Column(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-            // Profile Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.fillMaxSize()
             ) {
-                // Avatar
-                AsyncImage(
-                    model = profilePicture,
-                    contentDescription = "Profile Picture",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .border(2.dp, Slate800, CircleShape)
-                )
-
-                Spacer(modifier = Modifier.width(24.dp))
-
-                // Stats
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    ProfileStat(count = "42", label = "Posts")
-                    ProfileStat(count = "12.4K", label = "Followers")
-                    ProfileStat(count = "890", label = "Following")
-                }
-            }
-
-            // Bio
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = displayName,
-                        color = Slate100,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    if (isVerified) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Verified Badge",
-                            tint = Gold400,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = bio,
-                    color = Slate200,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp
-                )
-                if (bioLinks.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    bioLinks.forEach { link ->
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
-                            Icon(Icons.Default.Link, contentDescription = null, tint = Gold400, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(link, color = Gold400, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Action Buttons
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { showEditProfileDialog = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Slate800,
-                        contentColor = Slate100
-                    ),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Edit Profile")
-                }
-                
-                Button(
-                    onClick = { showDomainMarketplace = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Gold600,
-                        contentColor = Slate50
-                    ),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Domains")
-                }
-                Button(
-                    onClick = onNavigateToJapXConnect,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Emerald600,
-                        contentColor = Slate50
-                    ),
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Connect")
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            CreatorStockCard()
-
-            Spacer(modifier = Modifier.height(12.dp))
-            var isConnectingJapId by remember { mutableStateOf(false) }
-            val coroutineScope = rememberCoroutineScope()
-
-            if (isJapIdConnected) {
-                com.example.features.japid.ui.JapIdProfileComponent(
-                    profile = com.example.features.japid.ui.JapIdProfile(
-                        avatarUrl = profilePicture,
-                        username = "${displayName.lowercase().replace(" ", "")}.jap",
-                        isVerified = true,
-                        verificationType = "Verified $accountType",
-                        reputationScore = 942
-                    ),
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-            } else {
-                Button(
-                    onClick = { onNavigateToJapId() },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Gold600,
-                        contentColor = Slate50
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text("Connect or Buy .jap ID", fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-            
-            // View-to-Earn Rewards Chart
-            RewardStatsChart()
-
-            Spacer(modifier = Modifier.height(16.dp))
-            HorizontalDivider(color = Slate800, thickness = 1.dp)
-
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Slate950,
-                contentColor = Gold400,
-                divider = {}
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { 
-                            Text(
-                                text = title,
-                                color = if (selectedTab == index) Gold400 else Slate400,
-                                fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
-                            )
-                        }
-                    )
-                }
-            }
-            
-            if (selectedTab == 0) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                item {
+                    // Profile Header
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "${allProfileVideos.size} Short Videos",
-                            color = Slate300,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
+                        AsyncImage(
+                            model = profilePicture,
+                            contentDescription = "Profile Picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(80.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, Slate800, CircleShape)
                         )
-                        Button(
-                            onClick = onUploadVideo,
-                            colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
-                            shape = RoundedCornerShape(16.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(36.dp)
+
+                        Spacer(modifier = Modifier.width(24.dp))
+
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceEvenly
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Upload Short", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            ProfileStat(
+                                count = allProfileVideos.size.toString(),
+                                label = "Posts"
+                            )
+                            ProfileStat(
+                                count = com.example.core.data.formatCompactCount(followersCount),
+                                label = "Followers",
+                                onClick = {
+                                    activeConnectionsTab = ConnectionsTab.FOLLOWERS
+                                    showConnectionsSheet = true
+                                },
+                                testTag = "profile_followers_stat"
+                            )
+                            ProfileStat(
+                                count = com.example.core.data.formatCompactCount(followingCount),
+                                label = "Following",
+                                onClick = {
+                                    activeConnectionsTab = ConnectionsTab.FOLLOWING
+                                    showConnectionsSheet = true
+                                },
+                                testTag = "profile_following_stat"
+                            )
                         }
                     }
 
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
-                        modifier = Modifier.fillMaxSize()
+                    // Bio & Clickable Links
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     ) {
-                        items(allProfileVideos, key = { it.id }) { video ->
-                            ProfileVideoGridItem(
-                                video = video,
-                                onClick = { selectedVideoToPlay = video }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = displayName,
+                                color = Slate100,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            if (isVerified) {
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Verified Badge",
+                                    tint = Gold400,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = bio,
+                            color = Slate200,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        bioLinks.forEach { link ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val normalized = com.example.core.data.SocialProfileRepository.normalizeUrl(link)
+                                            .ifEmpty { link }
+                                        runCatching { uriHandler.openUri(normalized) }.onFailure {
+                                            Toast.makeText(context, "Unable to open link", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Default.Link, contentDescription = "Profile link", tint = Gold400, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(link, color = Gold400, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        // Quick Add Link / Live Connections Pill Row
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Slate900)
+                                    .border(1.dp, Gold500.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                    .clickable { showQuickAddLinkDialog = true }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("profile_add_link_quick_button"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, tint = Gold400, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (bioLinks.isEmpty()) "Add Link" else "Add Link (${bioLinks.size})",
+                                    color = Gold400,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(Slate900)
+                                    .border(1.dp, Emerald500.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        activeConnectionsTab = ConnectionsTab.FOLLOWERS
+                                        showConnectionsSheet = true
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .testTag("profile_live_connections_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(Emerald400)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Live · $followersCount Followers · $followingCount Following",
+                                    color = Slate200,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (profileState.lastSavedAt > 0L || bioLinks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Profile & links saved ($syncStatusLabel)",
+                                color = Emerald400,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Action Buttons
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showEditProfileDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Slate800,
+                                contentColor = Slate100
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("profile_edit_button"),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Edit Profile")
+                        }
+
+                        Button(
+                            onClick = {
+                                activeConnectionsTab = ConnectionsTab.DISCOVER
+                                showConnectionsSheet = true
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Gold600,
+                                contentColor = Slate50
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("profile_discover_follow_button"),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Follow", maxLines = 1)
+                        }
+
+                        Button(
+                            onClick = onNavigateToJapXConnect,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Emerald600,
+                                contentColor = Slate50
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Connect")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    CreatorStockCard()
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    if (isJapIdConnected) {
+                        com.example.features.japid.ui.JapIdProfileComponent(
+                            profile = com.example.features.japid.ui.JapIdProfile(
+                                avatarUrl = profilePicture,
+                                username = "${displayName.lowercase().replace(" ", "")}.jap",
+                                isVerified = true,
+                                verificationType = "Verified $accountType",
+                                reputationScore = 942
+                            ),
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    } else {
+                        Button(
+                            onClick = { onNavigateToJapId() },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Gold600,
+                                contentColor = Slate50
+                            ),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Connect or Buy .jap ID", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    RewardStatsChart()
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = Slate800, thickness = 1.dp)
+
+                    TabRow(
+                        selectedTabIndex = selectedTab,
+                        containerColor = Slate950,
+                        contentColor = Gold400,
+                        divider = {}
+                    ) {
+                        tabs.forEachIndexed { index, title ->
+                            Tab(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                text = {
+                                    Text(
+                                        text = title,
+                                        color = if (selectedTab == index) Gold400 else Slate400,
+                                        fontWeight = if (selectedTab == index) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
                             )
                         }
                     }
                 }
-            } else {
-                // Digital Assets Grid
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(digitalAssets) { asset ->
-                        DigitalAssetCard(asset)
+
+                if (selectedTab == 0) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${allProfileVideos.size} Short Videos",
+                                color = Slate300,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Button(
+                                onClick = onUploadVideo,
+                                colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(36.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Upload Short", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    val videoRows = allProfileVideos.chunked(3)
+                    items(videoRows.size) { rowIndex ->
+                        val rowVideos = videoRows[rowIndex]
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            rowVideos.forEach { video ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    ProfileVideoGridItem(
+                                        video = video,
+                                        onClick = { selectedVideoToPlay = video }
+                                    )
+                                }
+                            }
+                            repeat(3 - rowVideos.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                } else {
+                    val assetRows = digitalAssets.chunked(2)
+                    items(assetRows.size) { rowIndex ->
+                        val rowAssets = assetRows[rowIndex]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            rowAssets.forEach { asset ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    DigitalAssetCard(asset)
+                                }
+                            }
+                            if (rowAssets.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
-            }
+
+                item {
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
@@ -532,12 +667,11 @@ fun ProfileScreen(
 
     if (selectedVideoToPlay != null) {
         val playVideo = selectedVideoToPlay!!
-        val scope = rememberCoroutineScope()
         ProfileVideoPlayerDialog(
             video = playVideo,
             onDelete = if (playVideo.isUserUploaded) {
                 {
-                    scope.launch {
+                    coroutineScope.launch {
                         videoRepository.deleteVideo(playVideo.id)
                         selectedVideoToPlay = null
                     }
@@ -557,13 +691,48 @@ fun ProfileScreen(
             isJapIdConnected = isJapIdConnected,
             onDismiss = { showEditProfileDialog = false },
             onSave = { newName, newBio, newPicture, newType, newLinks ->
-                displayName = newName
-                bio = newBio
-                profilePicture = newPicture
-                accountType = newType
-                bioLinks = newLinks
-                showEditProfileDialog = false
+                coroutineScope.launch {
+                    com.example.core.data.SocialProfileRepository.saveProfile(
+                        displayName = newName,
+                        bio = newBio,
+                        profilePicture = newPicture,
+                        accountType = newType,
+                        bioLinks = newLinks
+                    )
+                    showEditProfileDialog = false
+                    Toast.makeText(context, "Profile & links saved", Toast.LENGTH_SHORT).show()
+                }
             }
+        )
+    }
+
+    if (showQuickAddLinkDialog) {
+        QuickAddLinkDialog(
+            onDismiss = { showQuickAddLinkDialog = false },
+            onSaveLink = { rawUrl ->
+                coroutineScope.launch {
+                    val added = com.example.core.data.SocialProfileRepository.addLink(rawUrl)
+                    if (added) {
+                        showQuickAddLinkDialog = false
+                        Toast.makeText(context, "Link saved to profile", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Enter a valid website URL (e.g. japx.app)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        )
+    }
+
+    if (showConnectionsSheet) {
+        val connectionsSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ConnectionsBottomSheet(
+            initialTab = activeConnectionsTab,
+            sheetState = connectionsSheetState,
+            videoRepository = videoRepository,
+            onSelectUser = { userHandle ->
+                onNavigateToUserProfile(userHandle)
+            },
+            onDismiss = { showConnectionsSheet = false }
         )
     }
 
@@ -582,6 +751,63 @@ fun ProfileScreen(
             sheetState = sheetState
         )
     }
+}
+
+@Composable
+fun QuickAddLinkDialog(
+    onDismiss: () -> Unit,
+    onSaveLink: (String) -> Unit
+) {
+    var linkText by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Slate900,
+        titleContentColor = Slate100,
+        textContentColor = Slate200,
+        title = { Text("Add Profile Link", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Add a website or social link to save on your JapX profile.",
+                    color = Slate300,
+                    fontSize = 13.sp
+                )
+                OutlinedTextField(
+                    value = linkText,
+                    onValueChange = { linkText = it },
+                    label = { Text("Website URL", color = Slate400) },
+                    placeholder = { Text("https://japx.app", color = Slate500) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Slate100,
+                        unfocusedTextColor = Slate100,
+                        focusedBorderColor = Gold500,
+                        unfocusedBorderColor = Slate700
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("quick_add_link_input")
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSaveLink(linkText) },
+                modifier = Modifier.testTag("quick_add_link_save_button"),
+                colors = ButtonDefaults.textButtonColors(contentColor = Gold500)
+            ) {
+                Text("Save Link", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = Slate400)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 
@@ -655,12 +881,9 @@ fun EditProfileDialog(
         }
     )
     var accountType by remember { mutableStateOf(initialAccountType) }
-    var bioLinks by remember { mutableStateOf(initialBioLinks) }
-    
-    val isPremiumAccount = accountType != "Normal"
-    val canAddFirstLink = isPremiumAccount || isJapIdConnected
-    val canAddAdditionalLinks = isJapIdConnected
-    
+    var bioLinks by remember {
+        mutableStateOf(if (initialBioLinks.isEmpty()) listOf("") else initialBioLinks)
+    }
     var expanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -703,7 +926,7 @@ fun EditProfileDialog(
                         listOf("Normal", "Creator", "Business", "NGO", "Public Figure", "Celebrity").forEach { type ->
                             DropdownMenuItem(
                                 text = { Text(type, color = Slate100) },
-                                onClick = { 
+                                onClick = {
                                     accountType = type
                                     expanded = false
                                 }
@@ -721,9 +944,11 @@ fun EditProfileDialog(
                         focusedBorderColor = Gold500,
                         unfocusedBorderColor = Slate700
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_profile_name_input")
                 )
-                
+
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
@@ -734,10 +959,12 @@ fun EditProfileDialog(
                         focusedBorderColor = Gold500,
                         unfocusedBorderColor = Slate700
                     ),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("edit_profile_bio_input"),
                     minLines = 3
                 )
-                
+
                 OutlinedTextField(
                     value = picture,
                     onValueChange = { picture = it },
@@ -833,10 +1060,10 @@ fun EditProfileDialog(
                         Text("Gallery", fontSize = 11.sp, maxLines = 1)
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Text("Links", color = Slate100, fontWeight = FontWeight.Bold)
-                
+
                 bioLinks.forEachIndexed { index, link ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -849,14 +1076,18 @@ fun EditProfileDialog(
                                 newLinks[index] = newValue
                                 bioLinks = newLinks
                             },
-                            label = { Text("URL", color = Slate400) },
+                            label = { Text("URL ${index + 1}", color = Slate400) },
+                            placeholder = { Text("https://japx.app", color = Slate500) },
+                            singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Slate100,
                                 unfocusedTextColor = Slate100,
                                 focusedBorderColor = Gold500,
                                 unfocusedBorderColor = Slate700
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("edit_profile_link_input_$index")
                         )
                         IconButton(onClick = {
                             val newLinks = bioLinks.toMutableList()
@@ -867,36 +1098,32 @@ fun EditProfileDialog(
                         }
                     }
                 }
-                
-                val canAddMore = (bioLinks.isEmpty() && canAddFirstLink) || (bioLinks.isNotEmpty() && canAddAdditionalLinks)
-                if (canAddMore) {
+
+                if (bioLinks.size < 8) {
                     TextButton(
                         onClick = {
-                            val newLinks = bioLinks.toMutableList()
-                            newLinks.add("")
-                            bioLinks = newLinks
+                            bioLinks = bioLinks + ""
                         },
+                        modifier = Modifier.testTag("edit_profile_add_link_button"),
                         colors = ButtonDefaults.textButtonColors(contentColor = Gold400)
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Add Link")
                     }
-                } else {
-                    if (bioLinks.isEmpty()) {
-                        Text("Purchase .jap domain to add a link.", color = Slate400, fontSize = 12.sp)
-                    } else {
-                        Text("Purchase .jap domain to add more links.", color = Slate400, fontSize = 12.sp)
-                    }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name, bio, picture, accountType, bioLinks) },
+                onClick = {
+                    val cleanedLinks = com.example.core.data.SocialProfileRepository.sanitizeLinks(bioLinks)
+                    onSave(name, bio, picture, accountType, cleanedLinks)
+                },
+                modifier = Modifier.testTag("edit_profile_save_button"),
                 colors = ButtonDefaults.textButtonColors(contentColor = Gold500)
             ) {
-                Text("Save")
+                Text("Save", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -912,8 +1139,27 @@ fun EditProfileDialog(
 
 
 @Composable
-fun ProfileStat(count: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+fun ProfileStat(
+    count: String,
+    label: String,
+    onClick: (() -> Unit)? = null,
+    testTag: String? = null
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                } else {
+                    Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                }
+            )
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
         Text(
             text = count,
             color = Slate100,

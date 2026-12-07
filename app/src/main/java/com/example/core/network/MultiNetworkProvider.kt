@@ -5,15 +5,18 @@ import com.example.features.wallet.data.TurnkeyWalletManager
 
 enum class BlockchainNetwork(
     val displayName: String,
+    val mainnetLabel: String,
     val chainId: Int,
     val rpcUrl: String,
     val nativeSymbol: String
 ) {
-    SOLANA("Solana", 101, "https://api.mainnet-beta.solana.com", "SOL"),
-    POLYGON("Polygon", 137, "https://polygon-bor-rpc.publicnode.com", "POL"),
-    ETHEREUM("Ethereum", 1, "https://ethereum-rpc.publicnode.com", "ETH");
+    BITCOIN("Bitcoin", "Bitcoin Mainnet", 0, "https://blockstream.info/api", "BTC"),
+    SOLANA("Solana", "Solana Mainnet", 101, "https://api.mainnet-beta.solana.com", "SOL"),
+    POLYGON("Polygon", "Polygon Mainnet", 137, "https://polygon-bor-rpc.publicnode.com", "POL"),
+    ETHEREUM("Ethereum", "Ethereum Mainnet", 1, "https://ethereum-rpc.publicnode.com", "ETH");
 
     fun explorerUrl(txHash: String): String = when (this) {
+        BITCOIN -> "https://mempool.space/tx/$txHash"
         SOLANA -> "https://solscan.io/tx/$txHash"
         POLYGON -> "https://polygonscan.com/tx/$txHash"
         ETHEREUM -> "https://etherscan.io/tx/$txHash"
@@ -29,9 +32,10 @@ object MultiNetworkProvider {
         Log.d("MultiNetwork", "Switched network to ${currentNetwork.displayName}")
     }
 
-    fun fromName(networkName: String): BlockchainNetwork = when (networkName.lowercase()) {
-        "polygon" -> BlockchainNetwork.POLYGON
-        "ethereum" -> BlockchainNetwork.ETHEREUM
+    fun fromName(networkName: String): BlockchainNetwork = when (networkName.trim().lowercase()) {
+        "bitcoin", "bitcoin mainnet", "btc" -> BlockchainNetwork.BITCOIN
+        "polygon", "polygon mainnet", "matic", "pol" -> BlockchainNetwork.POLYGON
+        "ethereum", "ethereum mainnet", "eth" -> BlockchainNetwork.ETHEREUM
         else -> BlockchainNetwork.SOLANA
     }
 
@@ -39,7 +43,7 @@ object MultiNetworkProvider {
 
     /**
      * Builds, non-custodially signs via Turnkey SDK, and broadcasts a live transaction
-     * to the target network's JSON-RPC node. Never fabricates a mock tx hash.
+     * to the target network's JSON-RPC / Esplora node. Never fabricates a mock tx hash.
      */
     suspend fun processTransaction(
         asset: String,

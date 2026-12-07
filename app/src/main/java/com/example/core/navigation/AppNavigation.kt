@@ -104,6 +104,9 @@ fun AppNavigation(
                         onNavigateToJapXConnect = { navController.navigate(Destinations.JAPX_CONNECT) },
                         onNavigateToLivestream = { navController.navigate(Destinations.LIVESTREAM) },
                         onNavigateToPulse = { navController.navigate(Destinations.PULSE) },
+                        onNavigateToUserProfile = { userId ->
+                            navController.navigate("user_profile/${android.net.Uri.encode(userId)}")
+                        },
                         onMessage = { navController.navigate("chat/japcoinx") },
                         onUploadVideo = { navController.navigate(Destinations.UPLOAD_VIDEO) }
                     )
@@ -195,7 +198,14 @@ fun AppNavigation(
         }
         composable(Destinations.USER_PROFILE) { backStackEntry ->
             val userId = backStackEntry.arguments?.getString("userId") ?: ""
-            com.example.features.profile.ui.UserProfileScreen(userId = userId, onBack = { navController.popBackStack() }, onMessageClick = { navController.navigate("chat/${android.net.Uri.encode(it)}") })
+            com.example.features.profile.ui.UserProfileScreen(
+                userId = userId,
+                onBack = { navController.popBackStack() },
+                onMessageClick = { navController.navigate("chat/${android.net.Uri.encode(it)}") },
+                onNavigateToUserProfile = { nextUser ->
+                    navController.navigate("user_profile/${android.net.Uri.encode(nextUser)}")
+                }
+            )
         }
         composable(Destinations.CHAT) { backStackEntry ->
             val creatorName = backStackEntry.arguments?.getString("creatorName") ?: "Unknown"

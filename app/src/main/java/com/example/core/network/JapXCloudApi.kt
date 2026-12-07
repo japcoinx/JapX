@@ -3,8 +3,10 @@ package com.example.core.network
 import com.squareup.moshi.JsonClass
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -43,7 +45,11 @@ data class CloudUserDto(
     val username: String? = null,
     val handle: String? = null,
     val displayName: String? = null,
-    val avatarUrl: String? = null
+    val avatarUrl: String? = null,
+    val solanaAddress: String? = null,
+    val ethereumAddress: String? = null,
+    val polygonAddress: String? = null,
+    val bitcoinAddress: String? = null
 )
 
 @JsonClass(generateAdapter = false)
@@ -283,6 +289,163 @@ data class CreatorPulseAnalyticsDto(
     val eligibleRewardsJap: Double = 0.0
 )
 
+@JsonClass(generateAdapter = false)
+data class UserProfileDto(
+    val handle: String? = null,
+    val displayName: String? = null,
+    val bio: String? = null,
+    val avatarUrl: String? = null,
+    val accountType: String? = null,
+    val isVerified: Boolean? = null,
+    val links: List<String> = emptyList(),
+    val followersCount: Int? = null,
+    val followingCount: Int? = null,
+    val isFollowing: Boolean? = null,
+    val solanaAddress: String? = null,
+    val ethereumAddress: String? = null,
+    val polygonAddress: String? = null,
+    val bitcoinAddress: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class UpdateProfileRequest(
+    val displayName: String,
+    val bio: String,
+    val avatarUrl: String,
+    val accountType: String,
+    val links: List<String>,
+    val solanaAddress: String? = null,
+    val ethereumAddress: String? = null,
+    val polygonAddress: String? = null,
+    val bitcoinAddress: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreatorWalletsDto(
+    val userId: String? = null,
+    val handle: String? = null,
+    val solanaAddress: String? = null,
+    val ethereumAddress: String? = null,
+    val polygonAddress: String? = null,
+    val bitcoinAddress: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class BackendWalletAssetDto(
+    val id: String = "",
+    val name: String = "",
+    val symbol: String = "",
+    val network: String = "",
+    val chainId: Int = 0,
+    val standard: String = "",
+    val mintOrContractAddress: String? = null,
+    val decimals: Int? = null,
+    val tokenProgramId: String? = null,
+    val verified: Boolean = false,
+    val enabled: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class BackendWalletBalanceDto(
+    val assetId: String = "",
+    val symbol: String = "",
+    val network: String = "",
+    val mintOrContractAddress: String? = null,
+    val rawBalance: String = "0",
+    val decimals: Int = 0,
+    val formattedBalance: String = "0.00",
+    val tokenProgramId: String? = null,
+    val verified: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class BackendSolanaJapBalanceResponse(
+    val ownerAddress: String = "",
+    val mintAddress: String = "",
+    val tokenProgramId: String = "",
+    val decimals: Int = 9,
+    val rawBalance: String = "0",
+    val formattedBalance: String = "0.00",
+    val verified: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class RecordTipRequest(
+    val creatorUserId: String,
+    val recipientAddress: String,
+    val senderAddress: String,
+    val assetId: String,
+    val assetSymbol: String,
+    val network: String,
+    val mintOrContractAddress: String? = null,
+    val amountRaw: String,
+    val decimals: Int,
+    val transactionSignature: String,
+    val idempotencyKey: String
+)
+
+@JsonClass(generateAdapter = false)
+data class TipTransactionDto(
+    val id: String = "",
+    val senderUserId: String = "",
+    val creatorUserId: String = "",
+    val contentType: String = "",
+    val contentId: String = "",
+    val assetSymbol: String = "",
+    val network: String = "",
+    val mintOrContractAddress: String? = null,
+    val amountRaw: String = "0",
+    val decimals: Int = 0,
+    val transactionSignature: String = "",
+    val status: String = "CONFIRMED",
+    val createdAt: String = "",
+    val confirmedAt: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class TipListResponse(
+    val items: List<TipTransactionDto> = emptyList(),
+    val totalCount: Int? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class FollowUserDto(
+    val handle: String = "",
+    val username: String? = null,
+    val displayName: String? = null,
+    val avatarUrl: String? = null,
+    val bio: String? = null,
+    val isVerified: Boolean? = null,
+    val isFollowingBack: Boolean? = null,
+    val followedAt: Long? = null,
+    val followersCount: Int? = null,
+    val followingCount: Int? = null,
+    val websiteUrl: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class FollowListResponse(
+    val items: List<FollowUserDto> = emptyList(),
+    val users: List<FollowUserDto> = emptyList(),
+    val followers: List<FollowUserDto> = emptyList(),
+    val following: List<FollowUserDto> = emptyList(),
+    val totalCount: Int? = null
+) {
+    fun resolvedUsers(): List<FollowUserDto> = when {
+        items.isNotEmpty() -> items
+        users.isNotEmpty() -> users
+        followers.isNotEmpty() -> followers
+        else -> following
+    }
+}
+
+@JsonClass(generateAdapter = false)
+data class FollowActionResponse(
+    val isFollowing: Boolean = false,
+    val followersCount: Int? = null,
+    val followingCount: Int? = null
+)
+
 interface JapXCloudApi {
 
     @GET("actuator/health")
@@ -406,4 +569,73 @@ interface JapXCloudApi {
 
     @POST("api/videos/{publicId}/share")
     suspend fun recordVideoShare(@Path("publicId") publicId: String): Response<ApiResponse<EngagementStatsDto>>
+
+    // Real-time User Profile, Links & Follow Graph Endpoints
+    @GET("api/v1/profile/me")
+    suspend fun getMyProfile(): Response<ApiResponse<UserProfileDto>>
+
+    @PUT("api/v1/profile/me")
+    suspend fun updateMyProfile(@Body body: UpdateProfileRequest): Response<ApiResponse<UserProfileDto>>
+
+    @GET("api/v1/profile/followers")
+    suspend fun getMyFollowers(): Response<ApiResponse<FollowListResponse>>
+
+    @GET("api/v1/profile/following")
+    suspend fun getMyFollowing(): Response<ApiResponse<FollowListResponse>>
+
+    @GET("api/v1/users/{handle}")
+    suspend fun getUserProfile(@Path("handle") handle: String): Response<ApiResponse<UserProfileDto>>
+
+    @POST("api/v1/users/{handle}/follow")
+    suspend fun followUser(@Path("handle") handle: String): Response<ApiResponse<FollowActionResponse>>
+
+    @DELETE("api/v1/users/{handle}/follow")
+    suspend fun unfollowUser(@Path("handle") handle: String): Response<ApiResponse<FollowActionResponse>>
+
+    @GET("api/v1/users/{handle}/followers")
+    suspend fun getUserFollowers(@Path("handle") handle: String): Response<ApiResponse<FollowListResponse>>
+
+    @GET("api/v1/users/{handle}/following")
+    suspend fun getUserFollowing(@Path("handle") handle: String): Response<ApiResponse<FollowListResponse>>
+
+    // Multichain Wallet & Dual Tipping Endpoints (NestJS Wallet & Tipping Service)
+    @GET("wallet/assets")
+    suspend fun getWalletAssets(): Response<ApiResponse<List<BackendWalletAssetDto>>>
+
+    @GET("wallet/balances")
+    suspend fun getWalletBalances(
+        @Query("solanaAddress") solanaAddress: String? = null,
+        @Query("ethereumAddress") ethereumAddress: String? = null,
+        @Query("polygonAddress") polygonAddress: String? = null,
+        @Query("bitcoinAddress") bitcoinAddress: String? = null
+    ): Response<ApiResponse<List<BackendWalletBalanceDto>>>
+
+    @GET("wallet/solana/jap/balance")
+    suspend fun getSolanaJapBalance(
+        @Query("address") solanaAddress: String
+    ): Response<ApiResponse<BackendSolanaJapBalanceResponse>>
+
+    @GET("users/{userId}/wallets")
+    suspend fun getCreatorWallets(@Path("userId") userId: String): Response<ApiResponse<CreatorWalletsDto>>
+
+    @POST("livestreams/{liveId}/tips")
+    suspend fun recordLivestreamTip(
+        @Path("liveId") liveId: String,
+        @Body body: RecordTipRequest
+    ): Response<ApiResponse<TipTransactionDto>>
+
+    @GET("livestreams/{liveId}/tips")
+    suspend fun getLivestreamTips(@Path("liveId") liveId: String): Response<ApiResponse<TipListResponse>>
+
+    @POST("posts/{postId}/tips")
+    suspend fun recordPostTip(
+        @Path("postId") postId: String,
+        @Body body: RecordTipRequest
+    ): Response<ApiResponse<TipTransactionDto>>
+
+    @GET("posts/{postId}/tips")
+    suspend fun getPostTips(@Path("postId") postId: String): Response<ApiResponse<TipListResponse>>
+
+    @GET("users/{userId}/tips/received")
+    suspend fun getUserReceivedTips(@Path("userId") userId: String): Response<ApiResponse<TipListResponse>>
 }

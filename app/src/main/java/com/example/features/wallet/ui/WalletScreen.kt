@@ -9,39 +9,43 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.CallMade
-import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
@@ -93,7 +97,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.network.BlockchainNetwork
 import com.example.core.network.MultiNetworkProvider
+import com.example.features.wallet.data.AssetBalanceState
+import com.example.features.wallet.data.AssetSyncStatus
+import com.example.features.wallet.data.TokenStandard
 import com.example.features.wallet.data.TurnkeyWalletManager
+import com.example.features.wallet.data.WalletAssetRegistry
+import com.example.features.wallet.data.WalletTokenConfig
 import com.example.features.wallet.data.WalletUiState
 import com.example.ui.components.JapXBrandLogo
 import com.example.ui.theme.Emerald400
@@ -111,6 +120,9 @@ import com.example.ui.theme.Slate800
 import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -121,16 +133,38 @@ fun WalletScreen() {
     val coroutineScope = rememberCoroutineScope()
     val walletState by TurnkeyWalletManager.uiState.collectAsState()
 
-    var selectedBalance by remember { mutableStateOf("Total (USD)") }
-    val balances = listOf("Total (USD)", "SOL", "JAP", "USDT", "USDC", "ETH", "POL")
+    var selectedBalance by remember { mutableStateOf("Overview (USD)") }
+    val balances = listOf("Overview (USD)", "BTC", "ETH", "SOL", "POL", "JAP", "USDT", "USDC")
+
+    var selectedAssetFilter by remember { mutableStateOf("All") }
+    val assetFilters = listOf("All", "Bitcoin", "Ethereum", "Solana", "Polygon", "JAP", "Stables")
 
     var showDisburseSheet by remember { mutableStateOf(false) }
+    var disburseInitialNetwork by remember { mutableStateOf(BlockchainNetwork.SOLANA) }
+    var disburseInitialAsset by remember { mutableStateOf<String?>(null) }
+
     var showDepositSheet by remember { mutableStateOf(false) }
+    var depositInitialNetwork by remember { mutableStateOf(BlockchainNetwork.BITCOIN) }
+    var depositInitialAsset by remember { mutableStateOf<String?>(null) }
+
     var showSwapSheet by remember { mutableStateOf(false) }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var historyInitialFilter by remember { mutableStateOf("All") }
     var showSignSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(walletState.isAuthenticated) {
+    val filteredAssets = remember(selectedAssetFilter) {
+        when (selectedAssetFilter) {
+            "Bitcoin" -> WalletAssetRegistry.assetsForNetwork(BlockchainNetwork.BITCOIN)
+            "Ethereum" -> WalletAssetRegistry.assetsForNetwork(BlockchainNetwork.ETHEREUM)
+            "Solana" -> WalletAssetRegistry.assetsForNetwork(BlockchainNetwork.SOLANA)
+            "Polygon" -> WalletAssetRegistry.assetsForNetwork(BlockchainNetwork.POLYGON)
+            "JAP" -> WalletAssetRegistry.allAssets.filter { it.symbol == "JAP" }
+            "Stables" -> WalletAssetRegistry.allAssets.filter { it.symbol == "USDT" || it.symbol == "USDC" }
+            else -> WalletAssetRegistry.allAssets
+        }
+    }
+
+    LaunchedEffect(Unit, walletState.isAuthenticated) {
         if (walletState.isAuthenticated) {
             TurnkeyWalletManager.refreshBalancesAndHistory()
         }
@@ -222,66 +256,13 @@ fun WalletScreen() {
                 }
 
                 item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 14.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .background(Brush.linearGradient(listOf(Slate900, Slate800)))
-                            .padding(22.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.VerifiedUser,
-                                    contentDescription = null,
-                                    tint = Emerald400,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "${walletState.walletName ?: "JapX Wallet"} • ${selectedBalance.replace("Total ", "")}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Slate400,
-                                    letterSpacing = 0.8.sp
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            if (walletState.isRefreshingBalances) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    color = Gold400,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                val headlineBalance = when (selectedBalance) {
-                                    "SOL" -> String.format("%.4f SOL", walletState.solBalance)
-                                    "JAP" -> String.format("%,.2f JAP", walletState.japBalance)
-                                    "USDT" -> String.format("%,.2f USDT", walletState.usdtBalance)
-                                    "USDC" -> String.format("%,.2f USDC", walletState.usdcBalance)
-                                    "ETH" -> String.format("%.5f ETH", walletState.ethBalance)
-                                    "POL" -> String.format("%.4f POL", walletState.polBalance)
-                                    else -> String.format("$%,.2f", walletState.totalUsdBalance)
-                                }
-                                Text(
-                                    text = headlineBalance,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Emerald400
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = walletState.userEmail ?: "JapX Wallet Account",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Slate400
-                            )
+                    PortfolioHeaderCard(
+                        walletState = walletState,
+                        selectedTab = selectedBalance,
+                        onRefresh = {
+                            coroutineScope.launch { TurnkeyWalletManager.refreshBalancesAndHistory() }
                         }
-                    }
+                    )
                 }
 
                 // Multi-Chain Wallet Addresses
@@ -303,7 +284,15 @@ fun WalletScreen() {
                                 fontSize = 13.sp
                             )
                             VaultAddressRow(
-                                chain = "Solana",
+                                chain = "Bitcoin (Mainnet)",
+                                address = walletState.bitcoinAddress,
+                                onCopy = { addr ->
+                                    clipboard.setText(AnnotatedString(addr))
+                                    Toast.makeText(context, "Bitcoin address copied", Toast.LENGTH_SHORT).show()
+                                }
+                            )
+                            VaultAddressRow(
+                                chain = "Solana (Mainnet)",
                                 address = walletState.solanaAddress,
                                 onCopy = { addr ->
                                     clipboard.setText(AnnotatedString(addr))
@@ -311,7 +300,7 @@ fun WalletScreen() {
                                 }
                             )
                             VaultAddressRow(
-                                chain = "Ethereum / Polygon",
+                                chain = "Ethereum / Polygon (EVM)",
                                 address = walletState.ethereumAddress,
                                 onCopy = { addr ->
                                     clipboard.setText(AnnotatedString(addr))
@@ -330,17 +319,25 @@ fun WalletScreen() {
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         WalletActionButton(
-                            icon = Icons.Default.CallMade,
+                            icon = Icons.AutoMirrored.Filled.CallMade,
                             label = "Send",
-                            onClick = { showDisburseSheet = true },
+                            onClick = {
+                                disburseInitialNetwork = BlockchainNetwork.BITCOIN
+                                disburseInitialAsset = "BTC"
+                                showDisburseSheet = true
+                            },
                             containerColor = Gold600,
                             contentColor = Slate950,
                             testTag = "wallet_send_button"
                         )
                         WalletActionButton(
-                            icon = Icons.Default.CallReceived,
-                            label = "Deposit",
-                            onClick = { showDepositSheet = true },
+                            icon = Icons.AutoMirrored.Filled.CallReceived,
+                            label = "Receive",
+                            onClick = {
+                                depositInitialNetwork = BlockchainNetwork.BITCOIN
+                                depositInitialAsset = "BTC"
+                                showDepositSheet = true
+                            },
                             containerColor = Slate800,
                             contentColor = Slate50,
                             testTag = "wallet_deposit_button"
@@ -356,7 +353,10 @@ fun WalletScreen() {
                         WalletActionButton(
                             icon = Icons.Default.History,
                             label = "History",
-                            onClick = { showHistorySheet = true },
+                            onClick = {
+                                historyInitialFilter = "All"
+                                showHistorySheet = true
+                            },
                             containerColor = Slate800,
                             contentColor = Slate50,
                             testTag = "wallet_history_button"
@@ -364,7 +364,7 @@ fun WalletScreen() {
                     }
                 }
 
-                item { Spacer(modifier = Modifier.height(26.dp)) }
+                item { Spacer(modifier = Modifier.height(24.dp)) }
 
                 item {
                     Row(
@@ -372,81 +372,72 @@ fun WalletScreen() {
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Live Mainnet Assets", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Multichain Assets", color = Slate50, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text(
                             if (walletState.isRefreshingBalances) "Syncing…" else "Sync RPC",
                             color = Gold400,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable {
-                                coroutineScope.launch { TurnkeyWalletManager.refreshBalancesAndHistory() }
-                            }
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    coroutineScope.launch { TurnkeyWalletManager.refreshBalancesAndHistory() }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        assetFilters.forEach { filter ->
+                            AssetChip(filter, selectedAssetFilter == filter) {
+                                selectedAssetFilter = filter
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
 
-                item {
-                    AssetListItem(
-                        name = "Solana",
-                        symbol = "SOL",
-                        amount = String.format("%.4f", walletState.solBalance),
-                        value = "Mainnet-Beta",
-                        iconColor = Color(0xFF14F195)
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(10.dp)) }
-                item {
-                    AssetListItem(
-                        name = "JAP Token",
-                        symbol = "JAP",
-                        amount = String.format("%,.2f", walletState.japBalance),
-                        value = String.format("$%,.2f", walletState.japBalance),
-                        iconColor = Gold500
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(10.dp)) }
-                item {
-                    AssetListItem(
-                        name = "USD Coin",
-                        symbol = "USDC",
-                        amount = String.format("%,.2f", walletState.usdcBalance),
-                        value = String.format("$%,.2f", walletState.usdcBalance),
-                        iconColor = Color(0xFF3B82F6)
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(10.dp)) }
-                item {
-                    AssetListItem(
-                        name = "Tether",
-                        symbol = "USDT",
-                        amount = String.format("%,.2f", walletState.usdtBalance),
-                        value = String.format("$%,.2f", walletState.usdtBalance),
-                        iconColor = Emerald500
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(10.dp)) }
-                item {
-                    AssetListItem(
-                        name = "Ethereum",
-                        symbol = "ETH",
-                        amount = String.format("%.5f", walletState.ethBalance),
-                        value = "Mainnet",
-                        iconColor = Color(0xFF627EEA)
-                    )
-                }
-                item { Spacer(modifier = Modifier.height(10.dp)) }
-                item {
-                    AssetListItem(
-                        name = "Polygon",
-                        symbol = "POL",
-                        amount = String.format("%.4f", walletState.polBalance),
-                        value = "PoS Mainnet",
-                        iconColor = Color(0xFF8247E5)
+                items(filteredAssets, key = { it.id }) { asset ->
+                    val balanceState = walletState.assetState(asset.id)
+                    val isSolJapVerified = asset.id != WalletAssetRegistry.SOLANA_JAP.id ||
+                        (balanceState?.isMintVerified == true)
+                    val isSendSupported = asset.isEnabled && isSolJapVerified
+
+                    MultichainAssetCard(
+                        asset = asset,
+                        balanceState = balanceState,
+                        canSend = isSendSupported,
+                        onRetry = {
+                            coroutineScope.launch { TurnkeyWalletManager.refreshBalancesAndHistory() }
+                        },
+                        onSendClick = {
+                            disburseInitialNetwork = asset.network
+                            disburseInitialAsset = asset.symbol
+                            showDisburseSheet = true
+                        },
+                        onReceiveClick = {
+                            depositInitialNetwork = asset.network
+                            depositInitialAsset = asset.symbol
+                            showDepositSheet = true
+                        },
+                        onCardClick = if (asset.isEnabled && (asset.symbol == "JAP" || asset.symbol == "BTC" || asset.symbol == "SOL")) {
+                            {
+                                historyInitialFilter = if (asset.symbol == "JAP") "JAP" else if (asset.symbol == "BTC") "BTC" else "Solana"
+                                showHistorySheet = true
+                            }
+                        } else null,
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .testTag("wallet_asset_${asset.id}_card")
                     )
                 }
 
-                item { Spacer(modifier = Modifier.height(26.dp)) }
+                item { Spacer(modifier = Modifier.height(14.dp)) }
 
                 item {
                     Column(
@@ -482,6 +473,8 @@ fun WalletScreen() {
     if (showDisburseSheet) {
         DisbursementBottomSheet(
             walletState = walletState,
+            initialNetwork = disburseInitialNetwork,
+            initialAsset = disburseInitialAsset,
             onDismiss = { showDisburseSheet = false }
         )
     }
@@ -489,6 +482,8 @@ fun WalletScreen() {
     if (showDepositSheet) {
         DepositBottomSheet(
             walletState = walletState,
+            initialNetwork = depositInitialNetwork,
+            initialAssetSymbol = depositInitialAsset,
             onDismiss = { showDepositSheet = false }
         )
     }
@@ -503,6 +498,7 @@ fun WalletScreen() {
     if (showHistorySheet) {
         HistoryBottomSheet(
             transactions = walletState.transactions,
+            initialFilter = historyInitialFilter,
             onRefresh = {
                 coroutineScope.launch { TurnkeyWalletManager.refreshBalancesAndHistory() }
             },
@@ -516,6 +512,500 @@ fun WalletScreen() {
             onDismiss = { showSignSheet = false }
         )
     }
+}
+
+@Composable
+private fun PortfolioHeaderCard(
+    walletState: WalletUiState,
+    selectedTab: String,
+    onRefresh: () -> Unit
+) {
+    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Slate900, Slate800)))
+            .padding(20.dp)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.VerifiedUser,
+                    contentDescription = null,
+                    tint = Emerald400,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "${walletState.walletName ?: "JapX Wallet"} • $selectedTab",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Slate400,
+                    letterSpacing = 0.8.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            if (walletState.isRefreshingBalances && walletState.assetStates.isEmpty()) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    color = Gold400,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                when (selectedTab) {
+                    "BTC" -> {
+                        val btcState = walletState.assetState(WalletAssetRegistry.BITCOIN_NATIVE.id)
+                        Text(
+                            text = "${btcState?.formattedBalance ?: walletState.btcFormattedBalance} BTC",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald400
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val usdLabel = btcState?.usdValue?.let { String.format("$%,.2f USD", it) }
+                            ?: if (walletState.btcBalance == 0.0) "$0.00 USD" else "USD quote unavailable"
+                        Text("Bitcoin Mainnet • $usdLabel", color = Gold400, fontSize = 12.sp)
+                    }
+
+                    "ETH" -> {
+                        val ethState = walletState.assetState(WalletAssetRegistry.ETHEREUM_NATIVE.id)
+                        Text(
+                            text = "${ethState?.formattedBalance ?: String.format("%.5f", walletState.ethBalance)} ETH",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald400
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val usdLabel = ethState?.usdValue?.let { String.format("$%,.2f USD", it) }
+                            ?: if (walletState.ethBalance == 0.0) "$0.00 USD" else "USD quote unavailable"
+                        Text("Ethereum Mainnet • $usdLabel", color = Gold400, fontSize = 12.sp)
+                    }
+
+                    "SOL" -> {
+                        val solState = walletState.assetState(WalletAssetRegistry.SOLANA_NATIVE.id)
+                        Text(
+                            text = "${solState?.formattedBalance ?: String.format("%.4f", walletState.solBalance)} SOL",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald400
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val usdLabel = solState?.usdValue?.let { String.format("$%,.2f USD", it) }
+                            ?: if (walletState.solBalance == 0.0) "$0.00 USD" else "USD quote unavailable"
+                        Text("Solana Mainnet • $usdLabel", color = Gold400, fontSize = 12.sp)
+                    }
+
+                    "POL" -> {
+                        val polState = walletState.assetState(WalletAssetRegistry.POLYGON_NATIVE.id)
+                        Text(
+                            text = "${polState?.formattedBalance ?: String.format("%.4f", walletState.polBalance)} POL",
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald400
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val usdLabel = polState?.usdValue?.let { String.format("$%,.2f USD", it) }
+                            ?: if (walletState.polBalance == 0.0) "$0.00 USD" else "USD quote unavailable"
+                        Text("Polygon Mainnet • $usdLabel", color = Gold400, fontSize = 12.sp)
+                    }
+
+                    "JAP" -> {
+                        // Never combine JAP across chains into one number; show each deployment separately.
+                        val ethJap = walletState.assetState(WalletAssetRegistry.ETHEREUM_JAP.id)
+                        val solJap = walletState.assetState(WalletAssetRegistry.SOLANA_JAP.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TokenLogo(asset = WalletAssetRegistry.ETHEREUM_JAP, size = 34.dp)
+                            Text("Japcoin (JAP) by Network", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        PerChainHeadlineRow(
+                            networkLabel = "Ethereum ERC-20",
+                            balanceText = "${ethJap?.formattedBalance ?: walletState.ethJapFormattedBalance} JAP",
+                            usdText = ethJap?.usdValue?.let { String.format("$%,.2f", it) } ?: "USD N/A"
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        val solJapStd = if (solJap?.tokenProgramId == WalletAssetRegistry.SOLANA_TOKEN_2022_PROGRAM_ID) {
+                            "Solana Token-2022"
+                        } else {
+                            "Solana SPL"
+                        }
+                        PerChainHeadlineRow(
+                            networkLabel = solJapStd,
+                            balanceText = "${solJap?.formattedBalance ?: "0.00"} JAP",
+                            usdText = when {
+                                solJap?.isMintVerified == false -> "Mint unverified"
+                                solJap?.usdValue != null -> String.format("$%,.2f", solJap.usdValue)
+                                else -> "USD N/A"
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PerChainHeadlineRow(
+                            networkLabel = "Polygon Mainnet",
+                            balanceText = "Disabled",
+                            usdText = "No verified contract"
+                        )
+                    }
+
+                    "USDT" -> {
+                        val ethUsdt = walletState.assetState(WalletAssetRegistry.ETHEREUM_USDT.id)
+                        val polUsdt = walletState.assetState(WalletAssetRegistry.POLYGON_USDT.id)
+                        val solUsdt = walletState.assetState(WalletAssetRegistry.SOLANA_USDT.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TokenLogo(asset = WalletAssetRegistry.ETHEREUM_USDT, size = 34.dp)
+                            Text("Tether (USDT) by Network", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        PerChainHeadlineRow("Ethereum ERC-20", "${ethUsdt?.formattedBalance ?: "0.00"} USDT", ethUsdt?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PerChainHeadlineRow("Polygon ERC-20", "${polUsdt?.formattedBalance ?: "0.00"} USDT", polUsdt?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PerChainHeadlineRow("Solana SPL", "${solUsdt?.formattedBalance ?: "0.00"} USDT", solUsdt?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                    }
+
+                    "USDC" -> {
+                        val ethUsdc = walletState.assetState(WalletAssetRegistry.ETHEREUM_USDC.id)
+                        val polUsdc = walletState.assetState(WalletAssetRegistry.POLYGON_USDC.id)
+                        val solUsdc = walletState.assetState(WalletAssetRegistry.SOLANA_USDC.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            TokenLogo(asset = WalletAssetRegistry.ETHEREUM_USDC, size = 34.dp)
+                            Text("USD Coin (USDC) by Network", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        PerChainHeadlineRow("Ethereum ERC-20", "${ethUsdc?.formattedBalance ?: "0.00"} USDC", ethUsdc?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PerChainHeadlineRow("Polygon ERC-20", "${polUsdc?.formattedBalance ?: "0.00"} USDC", polUsdc?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                        Spacer(modifier = Modifier.height(4.dp))
+                        PerChainHeadlineRow("Solana SPL", "${solUsdc?.formattedBalance ?: "0.00"} USDC", solUsdc?.usdValue?.let { String.format("$%,.2f", it) } ?: "$0.00")
+                    }
+
+                    else -> {
+                        Text(
+                            text = String.format("$%,.2f", walletState.totalUsdBalance),
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Emerald400
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "BTC • ETH • SOL • POL • JAP • USDT • USDC",
+                            color = Gold400,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            val updatedText = walletState.lastUpdatedEpochMs?.let { ts ->
+                "Updated ${timeFormat.format(Date(ts))}"
+            } ?: "Syncing live mainnet balances…"
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = walletState.userEmail ?: "JapX Wallet",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Slate400
+                )
+                Text("•", color = Slate500, fontSize = 11.sp)
+                Text(
+                    text = updatedText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Gold400,
+                    modifier = Modifier.clickable { onRefresh() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PerChainHeadlineRow(
+    networkLabel: String,
+    balanceText: String,
+    usdText: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Slate950.copy(alpha = 0.6f))
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(networkLabel, color = Slate300, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(balanceText, color = Emerald400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(usdText, color = Slate400, fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+private fun MultichainAssetCard(
+    asset: WalletTokenConfig,
+    balanceState: AssetBalanceState?,
+    canSend: Boolean,
+    onRetry: () -> Unit,
+    onSendClick: () -> Unit,
+    onReceiveClick: () -> Unit,
+    onCardClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
+    val status = balanceState?.status ?: if (!asset.isEnabled) AssetSyncStatus.DISABLED else AssetSyncStatus.LOADING
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .let { if (onCardClick != null) it.clickable { onCardClick() } else it },
+        colors = CardDefaults.cardColors(
+            containerColor = if (asset.isEnabled) Slate900 else Slate900.copy(alpha = 0.6f)
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (asset.symbol == "JAP" && asset.isEnabled) Gold500.copy(alpha = 0.4f) else Slate800
+        ),
+        shape = RoundedCornerShape(18.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TokenLogo(asset = asset, size = 46.dp)
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = if (asset.symbol == "JAP") asset.displayNetworkTitle else asset.name,
+                            color = Slate50,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            color = Slate800,
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = asset.symbol,
+                                color = Gold400,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            color = networkBadgeColor(asset.network).copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(6.dp)
+                        ) {
+                            Text(
+                                text = asset.networkLabel,
+                                color = networkBadgeColor(asset.network),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                        Text(
+                            text = buildString {
+                                val resolvedStd = if (
+                                    asset.id == WalletAssetRegistry.SOLANA_JAP.id &&
+                                    balanceState?.tokenProgramId == WalletAssetRegistry.SOLANA_TOKEN_2022_PROGRAM_ID
+                                ) {
+                                    "Token-2022"
+                                } else {
+                                    asset.standard.label
+                                }
+                                append(resolvedStd)
+                                balanceState?.decimals?.let { dec ->
+                                    if (asset.decimalsDynamic) append(" · ${dec}d")
+                                }
+                                if (asset.id == WalletAssetRegistry.SOLANA_JAP.id && balanceState?.isMintVerified == true) {
+                                    append(" · Verified")
+                                }
+                            },
+                            color = Slate400,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Column(horizontalAlignment = Alignment.End) {
+                    when (status) {
+                        AssetSyncStatus.DISABLED -> {
+                            Text(
+                                text = "Unavailable",
+                                color = Slate400,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = asset.statusNote ?: "Not deployed",
+                                color = Slate500,
+                                fontSize = 10.sp
+                            )
+                        }
+
+                        AssetSyncStatus.LOADING -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    color = Gold400,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Syncing…", color = Slate400, fontSize = 12.sp)
+                            }
+                        }
+
+                        AssetSyncStatus.ERROR -> {
+                            if (balanceState?.isCachedFallback == true) {
+                                Text(
+                                    text = "${balanceState.formattedBalance} ${asset.symbol}",
+                                    color = Slate50,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                                val tsLabel = balanceState.lastUpdatedEpochMs?.let {
+                                    timeFormat.format(Date(it))
+                                } ?: "prev"
+                                Text(
+                                    text = "Cached $tsLabel • Retry",
+                                    color = Gold400,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.clickable { onRetry() }
+                                )
+                            } else {
+                                Text("Sync error", color = Rose400, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                Text(
+                                    text = "Tap to retry",
+                                    color = Gold400,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { onRetry() }
+                                )
+                            }
+                        }
+
+                        AssetSyncStatus.LOADED -> {
+                            Text(
+                                text = "${balanceState?.formattedBalance ?: "0.00"} ${asset.symbol}",
+                                color = Slate50,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            val fiatText = when {
+                                balanceState?.usdValue != null -> String.format("$%,.2f", balanceState.usdValue)
+                                (balanceState?.numericBalance ?: 0.0) == 0.0 -> "$0.00"
+                                else -> "USD N/A"
+                            }
+                            Text(
+                                text = fiatText,
+                                color = Emerald400,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (asset.isEnabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (canSend) {
+                        OutlinedButton(
+                            onClick = onSendClick,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("asset_send_${asset.id}"),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            border = BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.CallMade,
+                                contentDescription = "Send ${asset.symbol} on ${asset.networkLabel}",
+                                tint = Gold400,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Send", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onReceiveClick,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("asset_receive_${asset.id}"),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        border = BorderStroke(1.dp, Slate700),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.CallReceived,
+                            contentDescription = "Receive ${asset.symbol} on ${asset.networkLabel}",
+                            tint = Slate300,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Receive", color = Slate300, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun networkBadgeColor(network: BlockchainNetwork): Color = when (network) {
+    BlockchainNetwork.BITCOIN -> Color(0xFFF7931A)
+    BlockchainNetwork.ETHEREUM -> Color(0xFF7B93FF)
+    BlockchainNetwork.SOLANA -> Color(0xFF14F195)
+    BlockchainNetwork.POLYGON -> Color(0xFFB388FF)
 }
 
 @Composable
@@ -562,7 +1052,7 @@ private fun WalletOnboardingContent(
 
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        "Manage your SOL, JAP, ETH, POL, USDC, and USDT in one place with self-custody protection. Sign in or create your wallet below.",
+                        "Manage your BTC, ETH, SOL, POL, JAP, USDT, and USDC across Bitcoin, Ethereum, Solana, and Polygon with self-custody protection. Sign in or create your wallet below.",
                         color = Slate300,
                         fontSize = 13.sp,
                         lineHeight = 18.sp
@@ -789,6 +1279,7 @@ private fun VaultAddressRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Slate950)
             .clickable(enabled = !address.isNullOrBlank()) {
@@ -823,13 +1314,41 @@ private fun VaultAddressRow(
 @Composable
 fun DisbursementBottomSheet(
     walletState: WalletUiState,
+    initialNetwork: BlockchainNetwork = BlockchainNetwork.BITCOIN,
+    initialAsset: String? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedNetwork by remember { mutableStateOf("Solana") }
-    var selectedAsset by remember { mutableStateOf("SOL") }
+    var selectedNetwork by remember(initialNetwork) { mutableStateOf(initialNetwork.displayName) }
+
+    val activeNetEnum = MultiNetworkProvider.fromName(selectedNetwork)
+    val assetsForNetwork = remember(activeNetEnum, walletState.assetStates) {
+        WalletAssetRegistry.enabledAssetsForNetwork(activeNetEnum)
+            .filter { asset ->
+                if (asset.id == WalletAssetRegistry.SOLANA_JAP.id) {
+                    walletState.assetState(asset.id)?.isMintVerified == true
+                } else {
+                    true
+                }
+            }
+            .map { it.symbol }
+    }
+
+    var selectedAsset by remember(initialNetwork, initialAsset) {
+        val preferred = initialAsset?.takeIf { sym ->
+            assetsForNetwork.any { it.equals(sym, ignoreCase = true) }
+        }
+        mutableStateOf(preferred ?: activeNetEnum.nativeSymbol)
+    }
+
+    val selectedTokenConfig = remember(activeNetEnum, selectedAsset) {
+        WalletAssetRegistry.enabledAssetsForNetwork(activeNetEnum)
+            .firstOrNull { it.symbol.equals(selectedAsset, ignoreCase = true) }
+    }
+    val selectedBalanceState = selectedTokenConfig?.let { walletState.assetState(it.id) }
+
     var address by remember { mutableStateOf("") }
     var showQRScanner by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
@@ -838,14 +1357,6 @@ fun DisbursementBottomSheet(
     var errorText by remember { mutableStateOf<String?>(null) }
     var showConfirmModal by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
-
-    val assetsForNetwork = remember(selectedNetwork) {
-        when (selectedNetwork) {
-            "Polygon" -> listOf("POL", "USDC", "USDT")
-            "Ethereum" -> listOf("ETH", "USDC", "USDT")
-            else -> listOf("SOL")
-        }
-    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -856,11 +1367,11 @@ fun DisbursementBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
             if (broadcastTxHash != null) {
-                val netEnum = MultiNetworkProvider.fromName(selectedNetwork)
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -875,7 +1386,7 @@ fun DisbursementBottomSheet(
                     Text("Transaction Sent!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        "Broadcast on $selectedNetwork",
+                        "Broadcast on ${activeNetEnum.mainnetLabel}",
                         color = Emerald400,
                         fontSize = 13.sp
                     )
@@ -891,12 +1402,14 @@ fun DisbursementBottomSheet(
                         onClick = {
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(netEnum.explorerUrl(broadcastTxHash!!)))
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(activeNetEnum.explorerUrl(broadcastTxHash!!)))
                                 )
                             }
                         },
                         border = BorderStroke(1.dp, Gold500),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Gold400)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -915,35 +1428,84 @@ fun DisbursementBottomSheet(
                 }
             } else {
                 Text("Send Funds", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    "From: ${walletState.addressFor(MultiNetworkProvider.fromName(selectedNetwork))?.take(12) ?: "N/A"}…",
-                    color = Slate400,
-                    fontSize = 13.sp,
-                    fontFamily = FontFamily.Monospace
-                )
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Spacer(modifier = Modifier.height(18.dp))
-                Text("Select Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Solana", "Polygon", "Ethereum").forEach { net ->
-                        AssetChip(net, selectedNetwork == net) {
-                            selectedNetwork = net
-                            selectedAsset = when (net) {
-                                "Polygon" -> "POL"
-                                "Ethereum" -> "ETH"
-                                else -> "SOL"
-                            }
-                            errorText = null
+                // Prominent Selected Asset & Network Banner
+                Surface(
+                    color = Slate900,
+                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.4f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selectedTokenConfig != null) {
+                            TokenLogo(asset = selectedTokenConfig, size = 40.dp)
+                        } else {
+                            TokenLogoBySymbol(symbol = selectedAsset, size = 40.dp)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${selectedTokenConfig?.name ?: selectedAsset} ($selectedAsset)",
+                                color = Slate50,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Text(
+                                text = activeNetEnum.mainnetLabel,
+                                color = Gold400,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "From: ${walletState.addressFor(activeNetEnum)?.take(14) ?: "Unavailable"}…",
+                                color = Slate400,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Available", color = Slate400, fontSize = 10.sp)
+                            Text(
+                                text = "${selectedBalanceState?.formattedBalance ?: "0.00"} $selectedAsset",
+                                color = Emerald400,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+                Text("Select Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BlockchainNetwork.entries.forEach { net ->
+                        AssetChip(net.displayName, selectedNetwork == net.displayName) {
+                            selectedNetwork = net.displayName
+                            selectedAsset = net.nativeSymbol
+                            errorText = null
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
                 Text("Select Asset", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     assetsForNetwork.forEach { asset ->
                         AssetChip(asset, selectedAsset == asset) { selectedAsset = asset }
                     }
@@ -954,7 +1516,7 @@ fun DisbursementBottomSheet(
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it.trim() },
-                    placeholder = { Text("$selectedNetwork Recipient Address", color = Slate500) },
+                    placeholder = { Text("${activeNetEnum.mainnetLabel} Recipient Address", color = Slate500) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Slate50,
@@ -1036,7 +1598,7 @@ fun DisbursementBottomSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         Text("Sending…", fontWeight = FontWeight.Medium)
                     } else {
-                        Text("Review & Send", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Review & Send $selectedAsset", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1057,17 +1619,29 @@ fun DisbursementBottomSheet(
             onDismissRequest = { showConfirmModal = false },
             containerColor = Slate900,
             title = {
-                Text(
-                    text = "Confirm Transaction",
-                    color = Slate50,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TokenLogoBySymbol(symbol = selectedAsset, size = 32.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Confirm $selectedAsset Transfer",
+                        color = Slate50,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Asset", color = Slate400)
+                        Text(
+                            "${selectedTokenConfig?.name ?: selectedAsset} ($selectedAsset)",
+                            color = Slate50,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Network", color = Slate400)
-                        Text(selectedNetwork, color = Slate50, fontWeight = FontWeight.Bold)
+                        Text(activeNetEnum.mainnetLabel, color = Gold400, fontWeight = FontWeight.Bold)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Amount", color = Slate400)
@@ -1084,12 +1658,26 @@ fun DisbursementBottomSheet(
                         coroutineScope.launch {
                             isProcessing = true
                             errorText = null
-                            val result = MultiNetworkProvider.processTransaction(
-                                asset = selectedAsset,
-                                amount = amount.toDoubleOrNull() ?: 0.0,
-                                toAddress = address,
-                                networkOverride = selectedNetwork
-                            )
+                            val token = selectedTokenConfig
+                            val resolvedDecimals = selectedBalanceState?.decimals ?: token?.fixedDecimals
+                            val exactRaw = if (token != null && resolvedDecimals != null) {
+                                WalletAssetRegistry.parseExactDecimalToRawUnits(amount, resolvedDecimals)
+                            } else null
+
+                            val result = if (token != null && exactRaw != null) {
+                                TurnkeyWalletManager.sendAssetTransferExact(
+                                    asset = token,
+                                    toAddress = address,
+                                    rawAmount = exactRaw
+                                ).map { it.signatureOrHash }
+                            } else {
+                                MultiNetworkProvider.processTransaction(
+                                    asset = selectedAsset,
+                                    amount = amount.toDoubleOrNull() ?: 0.0,
+                                    toAddress = address,
+                                    networkOverride = selectedNetwork
+                                )
+                            }
                             isProcessing = false
                             result.onSuccess { hash ->
                                 broadcastTxHash = hash
@@ -1116,51 +1704,19 @@ fun DisbursementBottomSheet(
 fun AssetChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
+            .heightIn(min = 38.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) Gold600 else Slate800)
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             label,
             color = if (selected) Slate950 else Slate300,
             fontWeight = FontWeight.Bold,
-            fontSize = 13.sp
+            fontSize = 12.sp
         )
-    }
-}
-
-@Composable
-fun AssetListItem(name: String, symbol: String, amount: String, value: String, iconColor: Color) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(iconColor.copy(alpha = 0.2f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(symbol.first().toString(), color = iconColor, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(name, color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text("$amount $symbol", color = Slate400, fontSize = 14.sp)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(value, color = Slate50, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-        }
     }
 }
 

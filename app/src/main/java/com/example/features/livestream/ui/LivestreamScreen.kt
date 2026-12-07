@@ -98,6 +98,9 @@ import kotlinx.coroutines.launch
 fun LivestreamScreen(
     onBack: () -> Unit,
     followerCount: Int = 1050,
+    liveId: String = "live_studio_main",
+    creatorUserId: String? = null,
+    creatorSolanaAddress: String? = null,
     onUploadReplay: ((Uri) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -136,10 +139,6 @@ fun LivestreamScreen(
     var showEndConfirmDialog by remember { mutableStateOf(false) }
 
     var showTipDrawer by remember { mutableStateOf(false) }
-    var tipAmount by remember { mutableStateOf("") }
-    var isTipping by remember { mutableStateOf(false) }
-    var tipSuccessTx by remember { mutableStateOf<String?>(null) }
-    var tipError by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = broadcastRequested) {
         showEndConfirmDialog = true
@@ -493,8 +492,6 @@ fun LivestreamScreen(
                         )
                     },
                     onTipClick = {
-                        tipError = null
-                        tipSuccessTx = null
                         showTipDrawer = true
                     },
                     onCloseClick = { showEndConfirmDialog = true },
@@ -551,7 +548,7 @@ fun LivestreamScreen(
                     Text("Duration: ${String.format("%02d:%02d", mins, secs)}", color = Slate300)
                     Text("Chat messages: ${chatMessages.size}", color = Slate300)
                     Text("Reactions: $heartCount", color = Slate300)
-                    Text("Verified Solana tips: ${String.format("%.2f", earnedJap)} SOL", color = Gold400, fontWeight = FontWeight.Bold)
+                    Text("Verified Solana JAP tips: ${String.format("%.2f", earnedJap)} JAP", color = Gold400, fontWeight = FontWeight.Bold)
                     if (savedReplayUri != null) {
                         Text("Replay saved to Movies/JapX Live", color = Emerald400, fontSize = 12.sp)
                     } else if (replayError != null) {
@@ -591,158 +588,27 @@ fun LivestreamScreen(
     }
 
     if (showTipDrawer) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showTipDrawer = false },
-            sheetState = sheetState,
-            containerColor = Slate950,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = Slate700) }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (tipSuccessTx != null) {
-                    Icon(
-                        Icons.Default.CheckCircle,
-                        contentDescription = "Success",
-                        tint = Emerald400,
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text("Tip Broadcast!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        "Solana Tx: ${tipSuccessTx!!.take(16)}…",
-                        color = Emerald400,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(
-                        onClick = {
-                            showTipDrawer = false
-                            tipSuccessTx = null
-                            tipAmount = ""
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Slate800)
-                    ) {
-                        Text("Done", color = Slate50)
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Send On-Chain Tip (SOL)", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Icon(Icons.Default.GeneratingTokens, contentDescription = null, tint = Gold400)
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (walletState.isAuthenticated) {
-                            "Sending from JapX Wallet (${walletState.solanaAddress?.take(8)}…)"
-                        } else {
-                            "Sign in on the Wallet tab first to send on-chain tips."
-                        },
-                        color = if (walletState.isAuthenticated) Slate400 else Rose400,
-                        fontSize = 12.sp,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OutlinedTextField(
-                        value = tipAmount,
-                        onValueChange = { tipAmount = it.filter { c -> c.isDigit() || c == '.' } },
-                        placeholder = { Text("Amount in SOL (e.g. 0.01)", color = Slate500) },
-                        leadingIcon = {
-                            Text(
-                                "SOL",
-                                color = Gold400,
-                                modifier = Modifier.padding(start = 16.dp, end = 8.dp),
-                                fontWeight = FontWeight.Bold
-                            )
-                        },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Slate50,
-                            unfocusedTextColor = Slate50,
-                            focusedBorderColor = Gold500,
-                            unfocusedBorderColor = Slate700,
-                            focusedContainerColor = Slate900,
-                            unfocusedContainerColor = Slate900
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    if (tipError != null) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = tipError!!,
-                            color = Rose400,
-                            fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Button(
-                        onClick = {
-                            val amt = tipAmount.toDoubleOrNull() ?: 0.0
-                            if (amt > 0.0) {
-                                coroutineScope.launch {
-                                    isTipping = true
-                                    tipError = null
-                                    val result = SolanaConfig.processTipTransaction(amt)
-                                    isTipping = false
-                                    result.onSuccess { txHash ->
-                                        tipSuccessTx = txHash
-                                        earnedJap += amt
-                                        chatMessages = chatMessages + ChatMessage(
-                                            id = "tip_${System.currentTimeMillis()}",
-                                            username = "Solana",
-                                            message = "Verified $amt SOL tip (${txHash.take(10)}…)",
-                                            isSystem = true,
-                                            color = Gold400
-                                        )
-                                        Toast.makeText(context, "Tip sent", Toast.LENGTH_SHORT).show()
-                                    }.onFailure { err ->
-                                        tipError = err.localizedMessage ?: "Failed to send tip."
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold600, contentColor = Slate950),
-                        shape = RoundedCornerShape(12.dp),
-                        enabled = !isTipping && (tipAmount.toDoubleOrNull() ?: 0.0) > 0.0 && walletState.isAuthenticated
-                    ) {
-                        if (isTipping) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = Slate950,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text("Sending tip…", fontWeight = FontWeight.Medium)
-                        } else {
-                            Text("Send Tip", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
+        val resolvedCreatorId = creatorUserId
+            ?: walletState.userEmail?.substringBefore("@")?.ifBlank { null }
+            ?: "japx_host"
+        val resolvedCreatorSolana = creatorSolanaAddress ?: walletState.solanaAddress
+        LivestreamJapTipSheet(
+            liveId = liveId,
+            creatorUserId = resolvedCreatorId,
+            creatorSolanaAddress = resolvedCreatorSolana,
+            walletState = walletState,
+            onTipConfirmed = { result ->
+                val amtDouble = result.formattedAmount.toDoubleOrNull() ?: 0.0
+                earnedJap += amtDouble
+                chatMessages = chatMessages + ChatMessage(
+                    id = "tip_${System.currentTimeMillis()}",
+                    username = "Solana JAP",
+                    message = "Confirmed ${result.formattedAmount} JAP tip (${result.transactionSignature.take(10)}…)",
+                    isSystem = true,
+                    color = Gold400
+                )
+            },
+            onDismiss = { showTipDrawer = false }
+        )
     }
 }

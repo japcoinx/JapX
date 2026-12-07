@@ -399,6 +399,7 @@ fun ShortVideoPlayer(
             }
             lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             exoPlayer.removeListener(listener)
+            runCatching { exoPlayer.stop() }
             runCatching { exoPlayer.clearVideoSurface() }
             exoPlayer.release()
         }

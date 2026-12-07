@@ -27,6 +27,7 @@ object CrossChainBridge {
 
         val resolvedTarget = targetAddress.trim().ifBlank {
             when (destination) {
+                BlockchainNetwork.BITCOIN -> state.bitcoinAddress
                 BlockchainNetwork.SOLANA -> state.solanaAddress
                 BlockchainNetwork.POLYGON -> state.polygonAddress
                 BlockchainNetwork.ETHEREUM -> state.ethereumAddress

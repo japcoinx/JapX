@@ -319,14 +319,33 @@ fun LivestreamInteractionOverlay(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                IconButton(
+                Surface(
                     onClick = onTipClick,
+                    color = Gold600,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(Gold600, CircleShape)
+                        .height(48.dp)
                         .testTag("livestream_tip_button")
                 ) {
-                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send JAP tip", tint = Slate950)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CardGiftcard,
+                            contentDescription = "TIP WITH JAP",
+                            tint = Slate950,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "TIP WITH JAP",
+                            color = Slate950,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))

@@ -4,6 +4,9 @@ import com.example.core.network.BlockchainNetwork
 import com.example.core.network.BlockchainRpcClient
 import com.example.core.network.MultiNetworkProvider
 import com.example.features.wallet.data.TurnkeyWalletManager
+import com.example.features.wallet.data.WalletAssetRegistry
+import com.example.services.tipping.LiveTipService
+import java.math.BigDecimal
 
 object SolanaConfig {
     const val JAP_SMART_CONTRACT = BlockchainRpcClient.SOLANA_JAP_MINT
@@ -15,7 +18,9 @@ object SolanaConfig {
 
     suspend fun processTipTransaction(
         amount: Double,
-        recipientSolanaAddress: String? = null
+        recipientSolanaAddress: String? = null,
+        liveId: String = "live_studio_default",
+        creatorUserId: String = "host"
     ): Result<String> {
         val state = TurnkeyWalletManager.uiState.value
         if (!state.isAuthenticated) {
@@ -24,12 +29,14 @@ object SolanaConfig {
         val target = recipientSolanaAddress?.takeIf { it.isNotBlank() }
             ?: state.solanaAddress
             ?: return Result.failure(IllegalStateException("No Solana account found in your JapX Wallet."))
-        return MultiNetworkProvider.processTransaction(
-            asset = "SOL",
-            amount = amount,
-            toAddress = target,
-            networkOverride = BlockchainNetwork.SOLANA.displayName
-        )
+        return LiveTipService().sendLiveTip(
+            liveId = liveId,
+            creatorUserId = creatorUserId,
+            creatorSolanaAddress = target,
+            amountInput = BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString(),
+            selectedAsset = WalletAssetRegistry.SOLANA_JAP,
+            requestedMintAddress = WalletAssetRegistry.SOLANA_JAP_MINT
+        ).map { it.transactionSignature }
     }
 
     suspend fun processDisbursement(

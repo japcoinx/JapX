@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -66,7 +71,9 @@ import androidx.compose.ui.unit.sp
 import com.example.core.network.BlockchainNetwork
 import com.example.core.network.CrossChainBridge
 import com.example.core.network.OnChainTransactionItem
+import com.example.features.wallet.data.TokenStandard
 import com.example.features.wallet.data.TurnkeyWalletManager
+import com.example.features.wallet.data.WalletAssetRegistry
 import com.example.features.wallet.data.WalletUiState
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Gold400
@@ -90,12 +97,23 @@ import java.util.Locale
 @Composable
 fun DepositBottomSheet(
     walletState: WalletUiState,
+    initialNetwork: BlockchainNetwork = BlockchainNetwork.BITCOIN,
+    initialAssetSymbol: String? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var selectedNetwork by remember { mutableStateOf(BlockchainNetwork.SOLANA) }
+    var selectedNetwork by remember(initialNetwork) { mutableStateOf(initialNetwork) }
+    val enabledForNet = remember(selectedNetwork) {
+        WalletAssetRegistry.enabledAssetsForNetwork(selectedNetwork)
+    }
+    var selectedAssetSymbol by remember(selectedNetwork, initialAssetSymbol) {
+        val preferred = initialAssetSymbol?.takeIf { sym ->
+            enabledForNet.any { it.symbol.equals(sym, ignoreCase = true) }
+        }
+        mutableStateOf(preferred ?: selectedNetwork.nativeSymbol)
+    }
 
     val activeAddress = walletState.addressFor(selectedNetwork).orEmpty()
     val qrBitmap = remember(activeAddress) {
@@ -111,26 +129,34 @@ fun DepositBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                "Deposit to JapX Wallet",
-                color = Slate50,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.Start)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                "Receive assets directly into your JapX Wallet.",
-                color = Slate400,
-                fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.Start)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TokenLogoBySymbol(symbol = selectedAssetSymbol, size = 40.dp)
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Receive $selectedAssetSymbol",
+                        color = Slate50,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        selectedNetwork.mainnetLabel,
+                        color = Gold400,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Text(
                 "Select Network",
@@ -141,15 +167,38 @@ fun DepositBottomSheet(
             )
             Spacer(modifier = Modifier.height(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BlockchainNetwork.entries.forEach { net ->
-                    AssetChip(net.displayName, selectedNetwork == net) { selectedNetwork = net }
+                    AssetChip(net.displayName, selectedNetwork == net) {
+                        selectedNetwork = net
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            if (enabledForNet.size > 1) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    enabledForNet.forEach { token ->
+                        AssetChip(
+                            label = token.symbol,
+                            selected = selectedAssetSymbol.equals(token.symbol, ignoreCase = true)
+                        ) {
+                            selectedAssetSymbol = token.symbol
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             Box(
                 modifier = Modifier
@@ -162,7 +211,7 @@ fun DepositBottomSheet(
                 if (qrBitmap != null) {
                     Image(
                         bitmap = qrBitmap,
-                        contentDescription = "${selectedNetwork.displayName} Deposit QR Code",
+                        contentDescription = "${selectedNetwork.mainnetLabel} Receive QR Code",
                         modifier = Modifier.size(180.dp)
                     )
                 } else {
@@ -174,15 +223,15 @@ fun DepositBottomSheet(
                             tint = Color.DarkGray
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("Address unavailable", color = Color.DarkGray, fontSize = 12.sp)
+                        Text("Address provisioning…", color = Color.DarkGray, fontSize = 12.sp)
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             Text(
-                "Your ${selectedNetwork.displayName} Address",
+                "Your ${selectedNetwork.mainnetLabel} Address",
                 color = Slate400,
                 fontSize = 13.sp
             )
@@ -196,7 +245,7 @@ fun DepositBottomSheet(
                         clipboard.setText(AnnotatedString(activeAddress))
                         Toast.makeText(
                             context,
-                            "${selectedNetwork.displayName} address copied",
+                            "${selectedNetwork.mainnetLabel} address copied",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -222,6 +271,22 @@ fun DepositBottomSheet(
                     modifier = Modifier.size(20.dp)
                 )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                color = Slate900,
+                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.28f)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Only send $selectedAssetSymbol on ${selectedNetwork.mainnetLabel} to this address. Sending on another network may result in permanent loss.",
+                    color = Slate300,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
         }
     }
 }
@@ -245,6 +310,13 @@ fun SwapBottomSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
 
+    val availableAssets = remember(fromNetwork) {
+        val net = com.example.core.network.MultiNetworkProvider.fromName(fromNetwork)
+        WalletAssetRegistry.enabledAssetsForNetwork(net)
+            .filter { it.network != BlockchainNetwork.SOLANA || it.standard == TokenStandard.NATIVE }
+            .map { it.symbol }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -254,6 +326,7 @@ fun SwapBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -289,10 +362,10 @@ fun SwapBottomSheet(
                     }
                 }
             } else {
-                Text("Transfer & Cross-Chain", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Transfer Assets", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    "Send or transfer assets across supported networks.",
+                    "Send BTC, ETH, SOL, POL, JAP, USDC, or USDT across supported networks.",
                     color = Slate400,
                     fontSize = 12.sp
                 )
@@ -300,15 +373,16 @@ fun SwapBottomSheet(
 
                 Text("From Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     BlockchainNetwork.entries.forEach { net ->
                         AssetChip(net.displayName, fromNetwork == net.displayName) {
                             fromNetwork = net.displayName
-                            selectedAsset = when (net) {
-                                BlockchainNetwork.SOLANA -> "SOL"
-                                BlockchainNetwork.POLYGON -> "USDC"
-                                BlockchainNetwork.ETHEREUM -> "ETH"
-                            }
+                            selectedAsset = net.nativeSymbol
                             if (toNetwork == fromNetwork) {
                                 targetAddress = walletState.addressFor(net).orEmpty()
                             }
@@ -319,12 +393,12 @@ fun SwapBottomSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("Asset", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                val availableAssets = if (fromNetwork == "Solana") {
-                    listOf("SOL")
-                } else {
-                    listOf(if (fromNetwork == "Polygon") "POL" else "ETH", "USDC", "USDT")
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     availableAssets.forEach { asset ->
                         AssetChip(asset, selectedAsset == asset) { selectedAsset = asset }
                     }
@@ -338,7 +412,12 @@ fun SwapBottomSheet(
 
                 Text("To Network", color = Slate300, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     BlockchainNetwork.entries.forEach { net ->
                         AssetChip(net.displayName, toNetwork == net.displayName) {
                             toNetwork = net.displayName
@@ -384,12 +463,18 @@ fun SwapBottomSheet(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
-                        Text(
-                            selectedAsset,
-                            color = Gold400,
-                            modifier = Modifier.padding(end = 16.dp),
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(end = 12.dp)
+                        ) {
+                            TokenLogoBySymbol(symbol = selectedAsset, size = 22.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                selectedAsset,
+                                color = Gold400,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 )
 
@@ -447,12 +532,25 @@ fun SwapBottomSheet(
 @Composable
 fun HistoryBottomSheet(
     transactions: List<OnChainTransactionItem>,
+    initialFilter: String = "All",
     onRefresh: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dateFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.US) }
+    var selectedFilter by remember(initialFilter) { mutableStateOf(initialFilter) }
+
+    val filteredTransactions = remember(transactions, selectedFilter) {
+        when (selectedFilter) {
+            "BTC" -> transactions.filter { it.assetSymbol.equals("BTC", ignoreCase = true) }
+            "JAP" -> transactions.filter { it.assetSymbol.equals("JAP", ignoreCase = true) }
+            "Bitcoin" -> transactions.filter { it.network == BlockchainNetwork.BITCOIN }
+            "Ethereum" -> transactions.filter { it.network == BlockchainNetwork.ETHEREUM }
+            "Solana" -> transactions.filter { it.network == BlockchainNetwork.SOLANA }
+            else -> transactions
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -484,9 +582,24 @@ fun HistoryBottomSheet(
                     modifier = Modifier.clickable { onRefresh() }
                 )
             }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("All", "BTC", "JAP", "Bitcoin", "Ethereum", "Solana").forEach { filter ->
+                    AssetChip(filter, selectedFilter == filter) {
+                        selectedFilter = filter
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (transactions.isEmpty()) {
+            if (filteredTransactions.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -496,7 +609,11 @@ fun HistoryBottomSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "No transactions found for this wallet yet.",
+                        when (selectedFilter) {
+                            "JAP" -> "No Ethereum JAP transfers found for this wallet yet."
+                            "BTC", "Bitcoin" -> "No Bitcoin Mainnet transactions found for this wallet yet."
+                            else -> "No transactions found for this wallet yet."
+                        },
                         color = Slate400,
                         fontSize = 13.sp
                     )
@@ -508,7 +625,7 @@ fun HistoryBottomSheet(
                         .heightIn(max = 420.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(transactions, key = { it.signatureOrHash }) { item ->
+                    items(filteredTransactions, key = { "${it.signatureOrHash}_${it.assetSymbol}_${it.direction}" }) { item ->
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Slate900),
                             border = BorderStroke(1.dp, Slate800),
@@ -520,6 +637,8 @@ fun HistoryBottomSheet(
                                     .padding(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                TokenLogoBySymbol(symbol = item.assetSymbol, size = 36.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
@@ -528,7 +647,51 @@ fun HistoryBottomSheet(
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Surface(
+                                            color = Slate800,
+                                            shape = RoundedCornerShape(8.dp)
+                                        ) {
+                                            Text(
+                                                item.assetSymbol,
+                                                color = Slate300,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        if (item.direction.isNotBlank()) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            val isIncoming = item.direction.equals("IN", ignoreCase = true)
+                                            Surface(
+                                                color = if (isIncoming) Emerald400.copy(alpha = 0.18f) else Gold500.copy(alpha = 0.18f),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isIncoming) {
+                                                            Icons.AutoMirrored.Filled.CallReceived
+                                                        } else {
+                                                            Icons.AutoMirrored.Filled.CallMade
+                                                        },
+                                                        contentDescription = if (isIncoming) "Incoming" else "Outgoing",
+                                                        tint = if (isIncoming) Emerald400 else Gold400,
+                                                        modifier = Modifier.size(11.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                    Text(
+                                                        text = if (isIncoming) "IN" else "OUT",
+                                                        color = if (isIncoming) Emerald400 else Gold400,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
                                             color = if (item.status == "Failed") Rose400.copy(alpha = 0.2f) else Emerald400.copy(alpha = 0.16f),
                                             shape = RoundedCornerShape(8.dp)
@@ -621,11 +784,19 @@ fun SignMessageBottomSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AssetChip("Bitcoin", selectedNetwork == BlockchainNetwork.BITCOIN) {
+                    selectedNetwork = BlockchainNetwork.BITCOIN
+                }
                 AssetChip("Solana", selectedNetwork == BlockchainNetwork.SOLANA) {
                     selectedNetwork = BlockchainNetwork.SOLANA
                 }
-                AssetChip("Ethereum / Polygon", selectedNetwork != BlockchainNetwork.SOLANA) {
+                AssetChip("Ethereum / Polygon", selectedNetwork == BlockchainNetwork.ETHEREUM || selectedNetwork == BlockchainNetwork.POLYGON) {
                     selectedNetwork = BlockchainNetwork.ETHEREUM
                 }
             }

@@ -167,6 +167,12 @@ fun FeedScreen(
     val sharesCountMap = remember { mutableStateMapOf<String, Int>() }
     val followAuthorMap = remember { mutableStateMapOf<String, Boolean>() }
 
+    val followingHandles by com.example.core.data.SocialProfileRepository.followingHandles.collectAsState()
+
+    LaunchedEffect(context) {
+        com.example.core.data.SocialProfileRepository.init(context)
+    }
+
     val combinedVideos = remember(dbVideos, extraVideos, hasCloudFeed) {
         if (hasCloudFeed) {
             val localDrafts = dbVideos.filter { it.isUserUploaded && it.publicId == null }
@@ -188,6 +194,12 @@ fun FeedScreen(
         }
     }
 
+    LaunchedEffect(combinedVideos) {
+        if (combinedVideos.isNotEmpty()) {
+            com.example.core.data.SocialProfileRepository.seedFromVideos(combinedVideos)
+        }
+    }
+
     val topHashtags = remember(combinedVideos) {
         combinedVideos.flatMap { video ->
             Regex("#\\w+").findAll(video.description).map { it.value }.toList()
@@ -202,11 +214,14 @@ fun FeedScreen(
         searchQuery,
         selectedTopic,
         followAuthorMap.toMap(),
+        followingHandles,
         hiddenVideoIds
     ) {
         val visible = combinedVideos.filterNot { it.id in hiddenVideoIds }
         val filtered = visible.filter { video ->
-            val followingNow = followAuthorMap[video.authorName] ?: video.isFollowingAuthor
+            val handleKey = com.example.core.data.SocialProfileRepository.handleKey(video.authorName)
+            val followingNow = (handleKey in followingHandles) ||
+                (followAuthorMap[video.authorName] ?: video.isFollowingAuthor)
             val matchesTab = when (activeTab) {
                 FeedTab.FOR_YOU -> true
                 FeedTab.TRENDING -> true
@@ -234,7 +249,7 @@ fun FeedScreen(
             FeedTab.FOR_YOU -> com.example.core.data.RecommendationEngine.rankVideos(
                 videos = filtered,
                 preferences = prefs,
-                followedAuthors = followAuthorMap.filterValues { it }.keys,
+                followedAuthors = followingHandles + followAuthorMap.filterValues { it }.keys,
                 hiddenVideoIds = hiddenVideoIds
             )
             FeedTab.TRENDING -> filtered.sortedByDescending { video ->
@@ -535,14 +550,24 @@ fun FeedScreen(
     }
 
     val performFollow: (VideoModel) -> Unit = { video ->
-        val currentFollow = followAuthorMap[video.authorName] ?: video.isFollowingAuthor
-        val nextFollow = !currentFollow
-        followAuthorMap[video.authorName] = nextFollow
         coroutineScope.launch {
-            repository?.toggleFollowAuthor(video.authorName, currentFollow)
-        }
-        if (nextFollow) {
-            notificationService?.notifyNewFollower(video.authorName)
+            val nowFollowing = com.example.core.data.SocialProfileRepository.toggleFollow(
+                targetHandle = video.authorName,
+                displayName = video.authorName.removePrefix("@"),
+                avatarUrl = video.authorAvatarUrl,
+                bio = "Creator on JapX · ${video.topic}",
+                isVerified = video.isVerified,
+                videoRepository = repository
+            )
+            followAuthorMap[video.authorName] = nowFollowing
+            Toast.makeText(
+                context,
+                if (nowFollowing) "Following ${video.authorName}" else "Unfollowed ${video.authorName}",
+                Toast.LENGTH_SHORT
+            ).show()
+            if (nowFollowing) {
+                notificationService?.notifyNewFollower(video.authorName)
+            }
         }
     }
 
@@ -944,7 +969,9 @@ private fun VibelyVerticalFeed(
             isLiked = effectiveLiked,
             isSaved = effectiveBookmarked
         )
-        val effectiveFollowing = followAuthorMap[video.authorName] ?: video.isFollowingAuthor
+        val followingHandles by com.example.core.data.SocialProfileRepository.followingHandles.collectAsState()
+        val effectiveFollowing = (com.example.core.data.SocialProfileRepository.handleKey(video.authorName) in followingHandles) ||
+            (followAuthorMap[video.authorName] ?: video.isFollowingAuthor)
 
         LaunchedEffect(video.id, video.publicId, isPlaying) {
             if (isPlaying && !video.publicId.isNullOrBlank()) {
@@ -1085,7 +1112,9 @@ private fun VibelyVerticalFeed(
             VibelyVideoInfo(
                 video = video,
                 post = effectivePost,
+                isFollowing = effectiveFollowing,
                 onAuthorClick = { onNavigateToUserProfile(video.authorName) },
+                onFollowClick = { onFollowCreator(video) },
                 onHashtagClick = onHashtagClick,
                 onHideClick = { onHideVideo(video) },
                 modifier = Modifier.align(Alignment.BottomStart)

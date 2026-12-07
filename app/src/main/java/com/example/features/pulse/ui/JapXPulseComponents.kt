@@ -7,8 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,9 +46,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.formatCompactCount
@@ -78,7 +80,6 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PulseAllocationCard(
     allocation: PulseFeedAllocation,
@@ -123,9 +124,9 @@ fun PulseAllocationCard(
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            PulseWrapRow(
+                horizontalSpacing = 10.dp,
+                verticalSpacing = 6.dp
             ) {
                 segments.forEach { (label, _, color) ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -262,7 +263,6 @@ private fun PulseMiniStat(icon: androidx.compose.ui.graphics.vector.ImageVector,
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PulseTopicCard(
     topic: PulseTopic,
@@ -309,9 +309,9 @@ fun PulseTopicCard(
                 }
             }
 
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            PulseWrapRow(
+                horizontalSpacing = 6.dp,
+                verticalSpacing = 6.dp
             ) {
                 topic.hashtags.take(4).forEach { tag ->
                     Box(
@@ -347,7 +347,6 @@ fun PulseTopicCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreatorIntelligencePanel(
     draftText: String,
@@ -502,9 +501,9 @@ fun CreatorIntelligencePanel(
                             Text("Hook Upgrade: ${res.improvedTitle}", color = Slate50, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             Text("Best Window: ${res.bestPostingWindow}", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             Text(res.reachOptimizationTip, color = Slate300, fontSize = 12.sp)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            PulseWrapRow(
+                                horizontalSpacing = 6.dp,
+                                verticalSpacing = 6.dp
                             ) {
                                 res.suggestedHashtags.forEach { tag ->
                                     Box(
@@ -549,6 +548,70 @@ private fun AnalyticsMetric(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, color = Slate50, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Text(label, color = Slate400, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun PulseWrapRow(
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 6.dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val hSpacePx = horizontalSpacing.roundToPx()
+        val vSpacePx = verticalSpacing.roundToPx()
+        val maxWidth = constraints.maxWidth
+        val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(childConstraints) }
+
+        val rows = mutableListOf<List<Placeable>>()
+        var currentRow = mutableListOf<Placeable>()
+        var currentWidth = 0
+
+        for (placeable in placeables) {
+            val neededWidth = if (currentRow.isEmpty()) placeable.width else currentWidth + hSpacePx + placeable.width
+            if (currentRow.isNotEmpty() && maxWidth != Constraints.Infinity && neededWidth > maxWidth) {
+                rows.add(currentRow)
+                currentRow = mutableListOf(placeable)
+                currentWidth = placeable.width
+            } else {
+                currentRow.add(placeable)
+                currentWidth = neededWidth
+            }
+        }
+        if (currentRow.isNotEmpty()) {
+            rows.add(currentRow)
+        }
+
+        val totalWidth = if (constraints.hasBoundedWidth) {
+            maxWidth
+        } else {
+            rows.maxOfOrNull { row ->
+                row.sumOf { it.width } + (row.size - 1).coerceAtLeast(0) * hSpacePx
+            }?.coerceAtLeast(constraints.minWidth) ?: constraints.minWidth
+        }
+
+        val rowHeights = rows.map { row -> row.maxOfOrNull { it.height } ?: 0 }
+        val totalHeight = (rowHeights.sum() + (rows.size - 1).coerceAtLeast(0) * vSpacePx)
+            .coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        layout(totalWidth, totalHeight) {
+            var y = 0
+            rows.forEachIndexed { rowIdx, row ->
+                var x = 0
+                val rowHeight = rowHeights[rowIdx]
+                for (placeable in row) {
+                    val yOffset = (rowHeight - placeable.height) / 2
+                    placeable.placeRelative(x = x, y = y + yOffset)
+                    x += placeable.width + hSpacePx
+                }
+                y += rowHeight + vSpacePx
+            }
+        }
     }
 }
 

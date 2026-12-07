@@ -18,11 +18,19 @@ class JapXApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         JapXCloudSessionStore.init(this)
+        com.example.core.data.SocialProfileRepository.init(this)
+        com.example.features.wallet.data.TurnkeyWalletManager.init(this)
 
         val defaultSubOrgParams = CreateSubOrgParams(
             customWallet = CustomWallet(
                 walletName = "JapX Wallet",
                 walletAccounts = listOf(
+                    V1WalletAccountParams(
+                        addressFormat = V1AddressFormat.ADDRESS_FORMAT_BITCOIN_MAINNET_P2WPKH,
+                        curve = V1Curve.CURVE_SECP256K1,
+                        path = "m/84'/0'/0'/0/0",
+                        pathFormat = V1PathFormat.PATH_FORMAT_BIP32
+                    ),
                     V1WalletAccountParams(
                         addressFormat = V1AddressFormat.ADDRESS_FORMAT_SOLANA,
                         curve = V1Curve.CURVE_ED25519,

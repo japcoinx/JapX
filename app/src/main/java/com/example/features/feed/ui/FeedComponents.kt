@@ -92,6 +92,30 @@ import com.example.services.wallet.WalletService
 import com.example.ui.components.shimmerEffect
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Emerald500
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import com.example.features.wallet.data.TurnkeyWalletManager
+import com.example.features.wallet.data.WalletAssetRegistry
+import com.example.features.wallet.ui.TokenLogo
+import com.example.services.tipping.EligiblePostTipAsset
+import com.example.services.tipping.PostTipQuote
+import com.example.services.tipping.PostTipService
+import com.example.services.tipping.TipExecutionResult
+import com.example.ui.theme.Rose400
 import com.example.ui.theme.Emerald600
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Gold500
@@ -110,6 +134,7 @@ import com.example.ui.theme.Slate900
 import com.example.ui.theme.Slate950
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.math.BigInteger
 
 @Composable
 fun FeedSkeleton() {
@@ -339,37 +364,129 @@ fun TipBottomSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val balance by walletService.balance.collectAsState()
-    var selectedAmount by remember { mutableStateOf(50.0) }
-    var isSending by remember { mutableStateOf(false) }
-    var isSuccess by remember { mutableStateOf(false) }
+    val walletState by TurnkeyWalletManager.uiState.collectAsState()
+    val postTipService = remember { PostTipService() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
 
+    var isLoadingAssets by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var eligibleAssets by remember { mutableStateOf<List<EligiblePostTipAsset>>(emptyList()) }
+    var selectedAssetId by remember { mutableStateOf<String?>(null) }
+    var customAmountInput by remember { mutableStateOf("") }
+
+    var isPreparingQuote by remember { mutableStateOf(false) }
+    var pendingQuote by remember { mutableStateOf<PostTipQuote?>(null) }
+    var isSending by remember { mutableStateOf(false) }
+    var submitError by remember { mutableStateOf<String?>(null) }
+    var confirmedResult by remember { mutableStateOf<TipExecutionResult?>(null) }
+
+    val refreshEligibleAssets: () -> Unit = {
+        coroutineScope.launch {
+            isLoadingAssets = true
+            loadError = null
+            postTipService.loadEligibleAssetsForPost(creatorUserId = video.authorName)
+                .onSuccess { list ->
+                    eligibleAssets = list
+                    if (selectedAssetId == null || list.none { it.asset.id == selectedAssetId }) {
+                        selectedAssetId = list.firstOrNull { it.isCreatorCompatible }?.asset?.id
+                            ?: list.firstOrNull()?.asset?.id
+                    }
+                }
+                .onFailure { err ->
+                    eligibleAssets = emptyList()
+                    loadError = err.localizedMessage ?: "Unable to fetch live spendable balances."
+                }
+            isLoadingAssets = false
+        }
+    }
+
+    LaunchedEffect(video.id, walletState.isAuthenticated) {
+        refreshEligibleAssets()
+    }
+
+    val selectedEntry = remember(eligibleAssets, selectedAssetId) {
+        eligibleAssets.firstOrNull { it.asset.id == selectedAssetId }
+    }
+    val parsedRawAmount = remember(customAmountInput, selectedEntry) {
+        selectedEntry?.let { entry ->
+            WalletAssetRegistry.parseExactDecimalToRawUnits(customAmountInput, entry.decimals)
+        }
+    }
+    val hasValidPositiveAmount = parsedRawAmount != null && parsedRawAmount > BigInteger.ZERO
+    val exceedsBalance = selectedEntry != null && parsedRawAmount != null && parsedRawAmount > selectedEntry.rawBalance
+
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSending) onDismiss() },
         sheetState = sheetState,
-        containerColor = Slate900,
-        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate600) }
+        containerColor = Slate950,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = Slate700) }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (isSuccess) {
+            if (confirmedResult != null) {
+                val res = confirmedResult!!
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Success",
+                    contentDescription = "Tip Confirmed",
                     tint = Emerald400,
                     modifier = Modifier.size(64.dp)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Tip Sent Successfully!", color = Slate50, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("You sent $selectedAmount JAP to ${video.authorName}", color = Slate300, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Tip Confirmed On-Chain!",
+                    color = Slate50,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Sent ${res.formattedAmount} ${res.assetSymbol} (${res.network.displayName}) to ${video.authorName}",
+                    color = Gold400,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = res.transactionSignature,
+                    color = Emerald400,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    textAlign = TextAlign.Center
+                )
+                res.backendSyncWarning?.let { warning ->
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "On-chain confirmed (ledger sync note: $warning)",
+                        color = Slate400,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                OutlinedButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(res.explorerUrl)))
+                        }
+                    },
+                    border = BorderStroke(1.dp, Gold500),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = Gold400)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("View Transaction on Explorer", color = Gold400, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier
@@ -377,112 +494,418 @@ fun TipBottomSheet(
                         .height(50.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Slate800)
                 ) {
-                    Text("Done")
+                    Text("Done", color = Slate50, fontWeight = FontWeight.Bold)
                 }
             } else {
-                Text(
-                    text = "Send Tip to ${video.authorName}",
-                    color = Slate50,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Current Balance: $balance JAP",
-                    color = Slate400,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(bottom = 24.dp)
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    listOf(10.0, 50.0, 100.0, 500.0).forEach { amount ->
-                        val isSelected = selectedAmount == amount
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) Gold600 else Slate800)
-                                .clickable { selectedAmount = amount }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "${amount.toInt()}",
-                                color = if (isSelected) Slate50 else Slate300,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tip ${video.authorName}",
+                            color = Slate50,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Select any eligible asset with spendable balance",
+                            color = Slate400,
+                            fontSize = 12.sp
+                        )
+                    }
+                    IconButton(
+                        onClick = refreshEligibleAssets,
+                        enabled = !isLoadingAssets && !isSending,
+                        modifier = Modifier.testTag("post_tip_refresh_button")
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh Balances", tint = Gold400)
                     }
                 }
 
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                Button(
-                    onClick = {
-                        if (balance >= selectedAmount) {
-                            isSending = true
-                            coroutineScope.launch {
-                                val success = walletService.sendTip(video.authorName, selectedAmount)
-                                isSending = false
-                                if (success) {
-                                    android.widget.Toast.makeText(
-                                        context,
-                                        "Sent ${selectedAmount.toInt()} JAP to ${video.authorName}",
-                                        android.widget.Toast.LENGTH_SHORT
-                                    ).show()
-                                    isSuccess = true
+                if (isLoadingAssets) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Gold400,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text("Checking live multichain balances…", color = Slate300, fontSize = 13.sp)
+                    }
+                } else if (loadError != null) {
+                    Surface(
+                        color = Slate900,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Rose400.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = loadError!!,
+                            color = Rose400,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                } else if (eligibleAssets.isEmpty()) {
+                    Surface(
+                        color = Slate900,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Slate800),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "No spendable balances available to tip yet.",
+                                color = Slate50,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Deposit BTC, ETH, SOL, POL, JAP, USDT, or USDC in your JapX Wallet first.",
+                                color = Slate400,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Eligible Spendable Assets (${eligibleAssets.size})",
+                        color = Slate300,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        eligibleAssets.forEach { entry ->
+                            val isSelected = entry.asset.id == selectedAssetId
+                            val borderColor = when {
+                                isSelected && entry.isCreatorCompatible -> Gold500
+                                isSelected -> Rose400
+                                else -> Slate800
+                            }
+                            Surface(
+                                color = if (isSelected) Slate800 else Slate900,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, borderColor),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable(enabled = !isSending) {
+                                        selectedAssetId = entry.asset.id
+                                        submitError = null
+                                    }
+                                    .testTag("post_tip_asset_${entry.asset.id}")
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TokenLogo(asset = entry.asset, size = 38.dp)
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = entry.asset.displayNetworkTitle,
+                                                color = if (entry.isCreatorCompatible) Slate50 else Slate400,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp
+                                            )
+                                            Text(
+                                                text = "${entry.asset.name} · ${entry.asset.standard.label}",
+                                                color = Slate400,
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "${entry.formattedBalance} ${entry.asset.symbol}",
+                                                color = Emerald400,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp
+                                            )
+                                            Text(
+                                                text = if (entry.isCreatorCompatible) "Creator Ready" else "Incompatible",
+                                                color = if (entry.isCreatorCompatible) Gold400 else Rose400,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                    if (!entry.isCreatorCompatible && entry.incompatibilityReason != null) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "${entry.incompatibilityReason} Network auto-conversion is disabled.",
+                                            color = Rose400,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
                         }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (balance >= selectedAmount) Gold600 else Slate700
-                    ),
-                    shape = RoundedCornerShape(25.dp),
-                    enabled = !isSending && balance >= selectedAmount
-                ) {
-                    Crossfade(targetState = isSending, label = "send_animation") { sending ->
-                        if (sending) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                val infiniteTransition = rememberInfiniteTransition(label = "processing")
-                                val scale by infiniteTransition.animateFloat(
-                                    initialValue = 0.8f,
-                                    targetValue = 1.2f,
-                                    animationSpec = infiniteRepeatable(
-                                        animation = tween(500, easing = FastOutSlowInEasing),
-                                        repeatMode = RepeatMode.Reverse
-                                    ),
-                                    label = "scale"
-                                )
-                                Box(
+                    }
+
+                    if (selectedEntry != null) {
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        val presets = when {
+                            selectedEntry.asset.symbol == "BTC" -> listOf("0.0001", "0.0005", "0.001", "0.005")
+                            selectedEntry.asset.symbol == "ETH" -> listOf("0.001", "0.005", "0.01", "0.05")
+                            selectedEntry.asset.symbol == "SOL" -> listOf("0.05", "0.1", "0.5", "1")
+                            else -> listOf("1", "5", "10", "50")
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presets.forEach { preset ->
+                                val selected = customAmountInput == preset
+                                Surface(
+                                    color = if (selected) Gold600 else Slate900,
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, if (selected) Gold400 else Slate800),
                                     modifier = Modifier
-                                        .size(24.dp)
-                                        .scale(scale)
-                                        .clip(CircleShape)
-                                        .background(Emerald400),
-                                    contentAlignment = Alignment.Center
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = selectedEntry.isCreatorCompatible && !isSending) {
+                                            customAmountInput = preset
+                                            submitError = null
+                                        }
                                 ) {
-                                    Text("JAP", color = Slate900, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 8.dp)) {
+                                        Text(
+                                            text = "$preset",
+                                            color = if (selected) Slate950 else Slate200,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text("Processing...", color = Slate50, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
-                        } else {
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedTextField(
+                            value = customAmountInput,
+                            onValueChange = { raw ->
+                                val filtered = raw.filter { it.isDigit() || it == '.' }
+                                if (filtered.count { it == '.' } <= 1) {
+                                    customAmountInput = filtered
+                                    submitError = null
+                                }
+                            },
+                            placeholder = {
+                                Text("Amount in ${selectedEntry.asset.symbol}", color = Slate500)
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            trailingIcon = {
+                                Text(
+                                    text = selectedEntry.asset.symbol,
+                                    color = Gold400,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(end = 14.dp)
+                                )
+                            },
+                            singleLine = true,
+                            enabled = selectedEntry.isCreatorCompatible && !isSending,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Slate50,
+                                unfocusedTextColor = Slate50,
+                                focusedBorderColor = Gold500,
+                                unfocusedBorderColor = Slate700,
+                                focusedContainerColor = Slate900,
+                                unfocusedContainerColor = Slate900
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("post_tip_amount_input")
+                        )
+
+                        if (exceedsBalance) {
+                            Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (balance >= selectedAmount) "Send $selectedAmount JAP" else "Insufficient Balance",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
+                                text = "Exceeds live spendable balance (${selectedEntry.formattedBalance} ${selectedEntry.asset.symbol}).",
+                                color = Rose400,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth()
                             )
+                        }
+
+                        if (submitError != null) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = submitError!!,
+                                color = Rose400,
+                                fontSize = 12.sp,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Button(
+                            onClick = {
+                                val entry = selectedEntry
+                                coroutineScope.launch {
+                                    isPreparingQuote = true
+                                    submitError = null
+                                    postTipService.preparePostTip(
+                                        postId = video.id,
+                                        creatorUserId = video.authorName,
+                                        asset = entry.asset,
+                                        amountInput = customAmountInput
+                                    ).onSuccess { quote ->
+                                        pendingQuote = quote
+                                    }.onFailure { err ->
+                                        submitError = err.localizedMessage ?: "Unable to prepare tip."
+                                    }
+                                    isPreparingQuote = false
+                                }
+                            },
+                            enabled = selectedEntry.isCreatorCompatible &&
+                                !isPreparingQuote &&
+                                !isSending &&
+                                hasValidPositiveAmount &&
+                                !exceedsBalance,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("post_tip_review_button"),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Gold600,
+                                contentColor = Slate950
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            if (isPreparingQuote || isSending) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    color = Slate950,
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = if (isSending) "Signing & Confirming…" else "Checking Fees…",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            } else {
+                                Text(
+                                    text = if (!selectedEntry.isCreatorCompatible) {
+                                        "Creator ${selectedEntry.asset.network.displayName} Address Required"
+                                    } else {
+                                        "Review Tip (${selectedEntry.asset.displayNetworkTitle})"
+                                    },
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (pendingQuote != null) {
+        val quote = pendingQuote!!
+        AlertDialog(
+            onDismissRequest = { if (!isSending) pendingQuote = null },
+            containerColor = Slate900,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TokenLogo(asset = quote.asset, size = 32.dp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text("Confirm Post Tip", color = Slate50, fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Asset", color = Slate400, fontSize = 13.sp)
+                        Text(quote.asset.displayNetworkTitle, color = Gold400, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Amount", color = Slate400, fontSize = 13.sp)
+                        Text("${quote.requestedAmountFormatted} ${quote.asset.symbol}", color = Emerald400, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Estimated Fee", color = Slate400, fontSize = 13.sp)
+                        Text(quote.estimatedFeeDisplay, color = Slate300, fontSize = 12.sp)
+                    }
+                    quote.ataCreationNotice?.let { notice ->
+                        Text(notice, color = Gold400, fontSize = 11.sp)
+                    }
+                    Text("Creator ${quote.asset.network.displayName} Wallet:", color = Slate400, fontSize = 12.sp)
+                    Text(
+                        text = quote.recipientAddress,
+                        color = Slate50,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isSending,
+                    onClick = {
+                        coroutineScope.launch {
+                            isSending = true
+                            submitError = null
+                            pendingQuote = null
+                            postTipService.sendPostTip(
+                                postId = quote.postId,
+                                creatorUserId = quote.creatorUserId,
+                                asset = quote.asset,
+                                amountInput = quote.requestedAmountFormatted
+                            ).onSuccess { result ->
+                                confirmedResult = result
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Confirmed ${result.formattedAmount} ${result.assetSymbol} tip!",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }.onFailure { err ->
+                                submitError = err.localizedMessage ?: "Tip transfer failed."
+                            }
+                            isSending = false
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold600, contentColor = Slate950),
+                    modifier = Modifier.testTag("post_tip_confirm_sign_button")
+                ) {
+                    Text("Sign & Confirm", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !isSending, onClick = { pendingQuote = null }) {
+                    Text("Cancel", color = Slate400)
+                }
+            }
+        )
     }
 }
 
@@ -949,21 +1372,28 @@ fun VibelyActionRail(
             }
             Box(
                 modifier = Modifier
-                    .offset(y = 9.dp)
-                    .size(22.dp)
+                    .offset(y = 14.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(if (isFollowing) Emerald500 else VibelyPink)
-                    .border(1.dp, Color.White, CircleShape)
                     .clickable { onFollowTap() }
                     .testTag("vibely_follow_badge"),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (isFollowing) androidx.compose.material.icons.Icons.Default.Check else Icons.Default.Add,
-                    contentDescription = if (isFollowing) "Following" else "Follow creator",
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (isFollowing) Emerald500 else VibelyPink)
+                        .border(1.dp, Color.White, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isFollowing) androidx.compose.material.icons.Icons.Default.Check else Icons.Default.Add,
+                        contentDescription = if (isFollowing) "Following" else "Follow creator",
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
         }
 
@@ -1210,6 +1640,8 @@ fun VibelyVideoInfo(
     onAuthorClick: () -> Unit,
     onHashtagClick: (String) -> Unit,
     onHideClick: (() -> Unit)? = null,
+    isFollowing: Boolean = video.isFollowingAuthor,
+    onFollowClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     post: com.example.services.video.PostEngagement = com.example.services.video.PostEngagement(
         viewsCount = video.viewsCount,
@@ -1235,23 +1667,51 @@ fun VibelyVideoInfo(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { onAuthorClick() }
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = cleanHandle,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            if (video.isVerified) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Verified Creator",
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(16.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onAuthorClick() }
+            ) {
+                Text(
+                    text = cleanHandle,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
                 )
+                if (video.isVerified) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Verified Creator",
+                        tint = Color(0xFF38BDF8),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+            if (onFollowClick != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (isFollowing) Emerald500.copy(alpha = 0.24f) else VibelyPink)
+                        .border(
+                            width = 1.dp,
+                            color = if (isFollowing) Emerald400 else Color.White.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(999.dp)
+                        )
+                        .clickable { onFollowClick() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("feed_follow_pill_button")
+                ) {
+                    Text(
+                        text = if (isFollowing) "Following" else "Follow",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(8.dp))
             Box(

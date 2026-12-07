@@ -463,14 +463,27 @@ class CameraRecordingManager {
             targetWidth = targetWidth,
             targetHeight = targetHeight,
             fitCenter = fitCenter,
-            mirrorHorizontal = mirrorHorizontal
+            mirrorHorizontal = false
         )
+
+        val localTexMatrix = FloatArray(16)
+        System.arraycopy(stMatrix, 0, localTexMatrix, 0, 16)
+
+        if (sensorRotationDegrees != 0) {
+            Matrix.translateM(localTexMatrix, 0, 0.5f, 0.5f, 0f)
+            Matrix.rotateM(localTexMatrix, 0, sensorRotationDegrees.toFloat(), 0f, 0f, 1f)
+            Matrix.translateM(localTexMatrix, 0, -0.5f, -0.5f, 0f)
+        }
+
+        if (mirrorHorizontal) {
+            Matrix.translateM(localTexMatrix, 0, 0.5f, 0.5f, 0f)
+            Matrix.scaleM(localTexMatrix, 0, -1f, 1f, 1f)
+            Matrix.translateM(localTexMatrix, 0, -0.5f, -0.5f, 0f)
+        }
 
         Matrix.setIdentityM(scaleMatrix, 0)
         Matrix.scaleM(scaleMatrix, 0, sx, sy, 1f)
-        Matrix.setIdentityM(rotateMatrix, 0)
-        Matrix.setRotateM(rotateMatrix, 0, -sensorRotationDegrees.toFloat(), 0f, 0f, 1f)
-        Matrix.multiplyMM(mvpMatrix, 0, scaleMatrix, 0, rotateMatrix, 0)
+        System.arraycopy(scaleMatrix, 0, mvpMatrix, 0, 16)
 
         GLES20.glUseProgram(shaderProgram)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -485,7 +498,7 @@ class CameraRecordingManager {
         GLES20.glEnableVertexAttribArray(aTexCoordLoc)
 
         GLES20.glUniformMatrix4fv(uMvpMatrixLoc, 1, false, mvpMatrix, 0)
-        GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, stMatrix, 0)
+        GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, localTexMatrix, 0)
         GLES20.glUniform1i(uFilterModeLoc, activeFilterMode)
         GLES20.glUniform1f(uFilterIntensityLoc, activeFilterIntensity)
         GLES20.glUniform2f(

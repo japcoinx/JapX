@@ -29,6 +29,9 @@
 - `POST /api/v1/engagement/save`
 - `POST /api/v1/engagement/share`
 - `GET /api/v1/creators/{id}/analytics`
+- `GET /api/v1/profile/me` & `PUT /api/v1/profile/me` — reads & persists user profile metadata and bio links
+- `GET /api/v1/profile/followers` & `GET /api/v1/profile/following` — real-time followers and following lists
+- `GET /api/v1/users/{handle}`, `POST /api/v1/users/{handle}/follow`, `DELETE /api/v1/users/{handle}/follow`
 
 The API wraps responses in `ApiResponse` (`success`, `data`, `error`). The JWT filter accepts an `Authorization: Bearer <token>` header or auth cookie. JapX uses a real backend-issued JWT stored encrypted via Android Keystore (`JapXCloudSessionStore`).
 

@@ -793,6 +793,10 @@ class VideoRepository(private val videoDao: VideoDao) {
         videoDao.updateFollowForAuthor(authorName, !currentlyFollowing)
     }
 
+    suspend fun setFollowForAuthor(authorName: String, isFollowing: Boolean) {
+        videoDao.updateFollowForAuthor(authorName, isFollowing)
+    }
+
     fun getComments(videoId: String): Flow<List<VideoCommentEntity>> =
         videoDao.getCommentsForVideo(videoId)
 
