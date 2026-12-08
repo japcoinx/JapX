@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.japx.rxtz"
     minSdk = 28
     targetSdk = 36
-    versionCode = 5
-    versionName = "5.0"
+    versionCode = 6
+    versionName = "6.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val defaultApiBaseUrl = "https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx"

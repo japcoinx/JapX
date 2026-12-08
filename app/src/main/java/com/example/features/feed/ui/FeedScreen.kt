@@ -536,16 +536,53 @@ fun FeedScreen(
                 repository = repository
             )
             sharesCountMap[video.id] = updated.sharesCount
-        }
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(
-                Intent.EXTRA_TEXT,
-                "Watch ${video.authorName} on JapX: ${video.description}"
-            )
-        }
-        runCatching {
-            context.startActivity(Intent.createChooser(shareIntent, "Share video"))
+
+            val videoFile = runCatching {
+                val uri = Uri.parse(video.url)
+                if (uri.scheme == "file" && uri.path != null) {
+                    java.io.File(uri.path!!)
+                } else {
+                    val cacheFile = java.io.File(context.cacheDir, "shared_${video.id}.mp4")
+                    if (!cacheFile.exists()) {
+                        val inputStream = context.contentResolver.openInputStream(uri)
+                        inputStream?.use { input ->
+                            java.io.FileOutputStream(cacheFile).use { output -> input.copyTo(output) }
+                        }
+                    }
+                    cacheFile
+                }
+            }.getOrNull()
+
+            val creatorHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+            val finalFile = if (videoFile != null && videoFile.exists()) {
+                com.japx.media.signature.JapXVideoSignature.prepareBrandedVideo(context, videoFile, creatorHandle) ?: videoFile
+            } else null
+
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "video/mp4"
+                    if (finalFile != null && finalFile.exists()) {
+                        val fileUri = androidx.core.content.FileProvider.getUriForFile(
+                            context,
+                            "${context.packageName}.fileprovider",
+                            finalFile
+                        )
+                        putExtra(Intent.EXTRA_STREAM, fileUri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    putExtra(
+                        Intent.EXTRA_TEXT,
+                        "Watch ${video.authorName} on JapX Video Signature™! ${video.description}"
+                    )
+                }
+                runCatching {
+                    val chooser = Intent.createChooser(shareIntent, "Share Branded JapX Video")
+                    chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    context.startActivity(chooser)
+                }.onFailure {
+                    Toast.makeText(context, "Unable to share video", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 

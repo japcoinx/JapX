@@ -481,13 +481,14 @@ fun ProfileScreen(
                                 containerColor = Slate800,
                                 contentColor = Slate100
                             ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
+                                .weight(1.15f)
+                                .height(40.dp)
                                 .testTag("profile_edit_button"),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Edit Profile")
+                            Text("Edit Profile", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
 
                         Button(
@@ -499,15 +500,16 @@ fun ProfileScreen(
                                 containerColor = Gold600,
                                 contentColor = Slate50
                             ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp)
+                                .height(40.dp)
                                 .testTag("profile_discover_follow_button"),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Follow", maxLines = 1)
+                            Text("Follow", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
 
                         Button(
@@ -516,22 +518,19 @@ fun ProfileScreen(
                                 containerColor = Emerald600,
                                 contentColor = Slate50
                             ),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .height(48.dp),
-                            shape = RoundedCornerShape(8.dp)
+                                .height(40.dp),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Favorite, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Connect")
+                            Text("Connect", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
-
-                    CreatorStockCard()
-
-                    Spacer(modifier = Modifier.height(12.dp))
 
                     if (isJapIdConnected) {
                         com.example.features.japid.ui.JapIdProfileComponent(
@@ -1368,48 +1367,7 @@ fun VideoThumbnail(url: String) {
 }
 
 
-@Composable
-fun CreatorStockCard() {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        colors = CardDefaults.cardColors(containerColor = Slate900),
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.ShowChart, contentDescription = null, tint = Emerald400)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Creator Token IPO", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                }
-                Text("\$NINJA", color = Gold400, fontWeight = FontWeight.Bold)
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Token Price", color = Slate400, fontSize = 12.sp)
-                    Text("1.25 JAP", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Market Cap", color = Slate400, fontSize = 12.sp)
-                    Text("125,000 JAP", color = Slate50, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(
-                onClick = {},
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Gold600),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("Buy with Japcoinpay", fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
+
 
 
 @Composable
@@ -1682,6 +1640,34 @@ fun SettingsBottomSheet(
                 Switch(
                     checked = twoFactorEnabled,
                     onCheckedChange = { twoFactorEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Slate950,
+                        checkedTrackColor = Gold500,
+                        uncheckedThumbColor = Slate400,
+                        uncheckedTrackColor = Slate800
+                    )
+                )
+            }
+
+            HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
+
+            // JapX Video Signature Toggle
+            val watermarkEnabled by com.japx.media.signature.JapXVideoSignature.isWatermarkEnabled.collectAsState()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("JapX Video Signature™", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Slate50)
+                    Text("Embed official branding on downloaded & shared videos", fontSize = 12.sp, color = Slate400, maxLines = 2)
+                }
+                Spacer(modifier = Modifier.width(16.dp))
+                Switch(
+                    checked = watermarkEnabled,
+                    onCheckedChange = { com.japx.media.signature.JapXVideoSignature.setWatermarkEnabled(it) },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Slate950,
                         checkedTrackColor = Gold500,

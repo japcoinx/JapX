@@ -8,7 +8,9 @@ RUN mvn -B -DskipTests package
 
 FROM eclipse-temurin:17-jre-jammy
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg curl \
+  && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
+  && curl -fsSL https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem -o /etc/ssl/certs/rds-global-bundle.pem \
+  && chmod 0644 /etc/ssl/certs/rds-global-bundle.pem \
   && rm -rf /var/lib/apt/lists/* \
   && groupadd --system japx \
   && useradd --system --gid japx --home-dir /app japx
@@ -16,6 +18,8 @@ WORKDIR /app
 COPY --from=build --chown=japx:japx /workspace/target/vibely-backend-*.jar /app/app.jar
 USER japx
 EXPOSE 8080
+ENV SPRING_PROFILES_ACTIVE=prod
+ENV DB_SSL_MODE=verify-full
 ENV FFMPEG_PATH=/usr/bin/ffmpeg
 ENV FFPROBE_PATH=/usr/bin/ffprobe
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"

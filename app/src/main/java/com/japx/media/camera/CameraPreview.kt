@@ -164,7 +164,9 @@ fun CameraPreview(
         val uri = pendingSystemUri
         if (success && file != null && file.exists() && file.length() > 0L) {
             coroutineScope.launch {
-                VideoStorageHelper.saveVideoToDeviceGallery(context, file)
+                val creatorHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+                val branded = com.japx.media.signature.JapXVideoSignature.prepareBrandedVideo(context, file, creatorHandle) ?: file
+                VideoStorageHelper.saveVideoToDeviceGallery(context, branded)
             }
             onVideoRecorded(Uri.fromFile(file))
         } else if (success && uri != null) {

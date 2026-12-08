@@ -8,9 +8,23 @@ import { LiveTipService } from './tips/live-tip.service';
 import { LiveTipController } from './tips/live-tip.controller';
 import { PostTipService } from './tips/post-tip.service';
 import { PostTipController } from './tips/post-tip.controller';
+import { MarketplaceRepository } from './marketplace/marketplace.repository';
+import { MarketplaceUploadService } from './marketplace/marketplace-upload.service';
+import { MarketplaceModerationService } from './marketplace/marketplace-moderation.service';
+import { MarketplaceListingService } from './marketplace/marketplace-listing.service';
+import { MarketplaceRightsService } from './marketplace/marketplace-rights.service';
+import { MarketplaceNftService } from './marketplace/marketplace-nft.service';
+import { MarketplaceCheckoutService } from './marketplace/marketplace-checkout.service';
+import { MarketplaceAnalyticsService } from './marketplace/marketplace-analytics.service';
+import { MarketplaceController } from './marketplace/marketplace.controller';
 
 @Module({
-  controllers: [WalletController, LiveTipController, PostTipController],
+  controllers: [
+    WalletController,
+    LiveTipController,
+    PostTipController,
+    MarketplaceController,
+  ],
   providers: [
     JwtAuthGuard,
     SolanaJapService,
@@ -18,6 +32,14 @@ import { PostTipController } from './tips/post-tip.controller';
     TipTransactionRepository,
     LiveTipService,
     PostTipService,
+    MarketplaceRepository,
+    MarketplaceUploadService,
+    MarketplaceModerationService,
+    MarketplaceListingService,
+    MarketplaceRightsService,
+    MarketplaceNftService,
+    MarketplaceCheckoutService,
+    MarketplaceAnalyticsService,
   ],
 })
 export class AppModule {}

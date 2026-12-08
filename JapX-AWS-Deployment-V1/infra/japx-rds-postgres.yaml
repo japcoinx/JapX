@@ -1,0 +1,521 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  JapX Amazon RDS for PostgreSQL 16 + Secrets Manager + IP-type TargetGroup + ECS Fargate
+  attachment template for existing VPC vpc-0c55c1b2caade8cb9 and existing ALB JapX in
+  us-east-1 (account 588743268110).
+  Preserves existing VPC and ALB (creates neither). Attaches to existing ALB listener only
+  when ExistingAlbListenerArn and rule priority have been verified and supplied.
+
+Parameters:
+  ExistingVpcId:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-0c55c1b2caade8cb9
+    Description: Existing JapX VPC ID in us-east-1.
+  PrivateSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >-
+      Two or more verified private subnet IDs in vpc-0c55c1b2caade8cb9 across distinct AZs.
+      Route tables MUST be verified to have NO 0.0.0.0/0 -> igw-* route (do not rely on
+      MapPublicIpOnLaunch=false alone). Requires NAT Gateway or ECR/S3/Logs/SecretsManager VPC endpoints.
+  ExistingAlbSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Verified security group ID attached to the existing JapX Application Load Balancer.
+  ExistingAlbListenerArn:
+    Type: String
+    Default: ''
+    Description: >-
+      Verified ARN of the existing JapX ALB listener (HTTP:80 or HTTPS:443). Leave blank until
+      listener ARN, existing rules, and priority have been verified; TargetGroup is prepared regardless.
+  ExistingAlbListenerRulePriority:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    MaxValue: 50000
+    Description: Unused listener rule priority verified against existing rules on ExistingAlbListenerArn.
+  ApiDomainName:
+    Type: String
+    Default: api.japx.app
+    Description: Primary API hostname routed to the JapX Spring Boot backend.
+  ListenerRulePathPatterns:
+    Type: CommaDelimitedList
+    Default: '/api/*,/actuator/health,/ws,/ws/*'
+    Description: Path patterns forwarded on ExistingAlbListenerArn when host/path routing is attached.
+  ImageUri:
+    Type: String
+    Description: Full ECR image URI for vibely-backend (port 8080).
+  AllowedWebOrigins:
+    Type: String
+    Default: 'https://japx.app,https://www.japx.app,https://aistudio.japx.app,https://api.japx.app,https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com'
+    Description: Explicit comma-separated JapX browser origins (no wildcards, no spaces, no trailing slashes).
+  AuthCookieDomain:
+    Type: String
+    Default: ''
+    AllowedValues: ['', '.japx.app']
+    Description: >-
+      Blank (host-only, default when API Gateway or Bearer mobile auth is used) or .japx.app
+      (only when browser web sessions span *.japx.app over HTTPS).
+  AppOAuth2Enabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  OptionalOAuthSecretArn:
+    Type: String
+    Default: ''
+    Description: Optional Secrets Manager ARN containing GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET/FACEBOOK_CLIENT_ID/FACEBOOK_CLIENT_SECRET.
+  DiscoveryOpenAiEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  OptionalOpenAiSecretArn:
+    Type: String
+    Default: ''
+    Description: Optional Secrets Manager ARN containing JSON key api_key for OPENAI_API_KEY.
+  DbEngineVersion:
+    Type: String
+    Default: '16.8'
+    Description: Amazon RDS PostgreSQL 16 engine version compatible with pgjdbc 42.7.10, Flyway 11.7.2, and pg_trgm/GIN migrations.
+  DbInstanceClass:
+    Type: String
+    Default: db.t4g.small
+    AllowedValues: [db.t4g.small, db.t4g.medium, db.r6g.large]
+    Description: Production RDS PostgreSQL instance class (db.t4g.small recommended minimum for Multi-AZ).
+  DbMultiAz:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Enable Multi-AZ synchronous standby for production high availability.
+  DbAllocatedStorageGb:
+    Type: Number
+    Default: 50
+    MinValue: 20
+    MaxValue: 1000
+  DbMaxAllocatedStorageGb:
+    Type: Number
+    Default: 200
+    MinValue: 50
+    MaxValue: 4000
+  DesiredCount:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    MaxValue: 6
+  TurnkeyAuthProxyConfigId:
+    Type: String
+    Default: 01a24191-c80b-7ba5-b04c-f7ed52f00098
+  TurnkeyOrganizationId:
+    Type: String
+    Default: 6dd9f69d-a22e-47cc-b521-a80456520b08
+  TurnkeyRpId:
+    Type: String
+    Default: aistudio.japx.app
+
+Conditions:
+  IsMultiAz: !Equals [!Ref DbMultiAz, 'true']
+  HasVerifiedListener: !Not [!Equals [!Ref ExistingAlbListenerArn, '']]
+  HasOAuthSecret: !Not [!Equals [!Ref OptionalOAuthSecretArn, '']]
+  HasOpenAiSecret: !Not [!Equals [!Ref OptionalOpenAiSecretArn, '']]
+
+Resources:
+  BackendSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: JapX ECS Spring Boot backend tasks (port 8080 ingress from existing JapX ALB SG only)
+      VpcId: !Ref ExistingVpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8080
+          ToPort: 8080
+          SourceSecurityGroupId: !Ref ExistingAlbSecurityGroupId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+
+  RdsSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: JapX Amazon RDS PostgreSQL (port 5432 ingress restricted strictly to JapX BackendSecurityGroup)
+      VpcId: !Ref ExistingVpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !GetAtt BackendSecurityGroup.GroupId
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 127.0.0.1/32
+
+  RdsSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupName: japx-rds-private-subnets
+      DBSubnetGroupDescription: Verified private subnets in vpc-0c55c1b2caade8cb9 for JapX RDS PostgreSQL
+      SubnetIds: !Ref PrivateSubnetIds
+
+  RdsParameterGroup:
+    Type: AWS::RDS::DBParameterGroup
+    Properties:
+      Family: postgres16
+      Description: JapX PostgreSQL 16 parameter group enforcing SSL
+      Parameters:
+        rds.force_ssl: '1'
+
+  JapxPostgresDatabase:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      DBInstanceIdentifier: japx-postgres-prod
+      Engine: postgres
+      EngineVersion: !Ref DbEngineVersion
+      DBInstanceClass: !Ref DbInstanceClass
+      MultiAZ: !If [IsMultiAz, true, false]
+      StorageType: gp3
+      AllocatedStorage: !Ref DbAllocatedStorageGb
+      MaxAllocatedStorage: !Ref DbMaxAllocatedStorageGb
+      StorageEncrypted: true
+      DBName: japx
+      MasterUsername: japxadmin
+      ManageMasterUserPassword: true
+      DBSubnetGroupName: !Ref RdsSubnetGroup
+      DBParameterGroupName: !Ref RdsParameterGroup
+      VPCSecurityGroups:
+        - !GetAtt RdsSecurityGroup.GroupId
+      PubliclyAccessible: false
+      BackupRetentionPeriod: 7
+      DeletionProtection: true
+      AutoMinorVersionUpgrade: true
+      CopyTagsToSnapshot: true
+      EnableCloudwatchLogsExports:
+        - postgresql
+        - upgrade
+
+  # Dedicated restricted database application user credentials (never uses MasterUserSecret).
+  AppDbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/db-app
+      Description: Restricted japx_app PostgreSQL role credentials for Vibely Spring Boot runtime
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"japx_app"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+
+  JwtSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/jwt
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: secret
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  AntibotSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/antibot-hmac
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: secret
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  OriginalityInternalTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/internal-token-originality
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  ModerationInternalTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/internal-token-moderation
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  CuInternalTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/internal-token-cu
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  EnhancementInternalTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/internal-token-enhancement
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  TranslationInternalTokenSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: japx/prod/internal-token-translation
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  # New IP-type Target Group required by ECS Fargate (reuses existing ALB JapX).
+  JapxBackendTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: japx-vibely-api-ip
+      VpcId: !Ref ExistingVpcId
+      TargetType: ip
+      Protocol: HTTP
+      Port: 8080
+      ProtocolVersion: HTTP1
+      HealthCheckEnabled: true
+      HealthCheckPath: /actuator/health
+      HealthCheckProtocol: HTTP
+      HealthCheckPort: traffic-port
+      HealthCheckIntervalSeconds: 30
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 3
+      Matcher:
+        HttpCode: '200'
+      TargetGroupAttributes:
+        - Key: deregistration_delay.timeout_seconds
+          Value: '30'
+
+  # Attached to ExistingAlbListenerArn ONLY after listener ARN and existing rules are verified.
+  JapxAlbListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Condition: HasVerifiedListener
+    Properties:
+      ListenerArn: !Ref ExistingAlbListenerArn
+      Priority: !Ref ExistingAlbListenerRulePriority
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: !Ref ListenerRulePathPatterns
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref JapxBackendTargetGroup
+
+  MediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration: {Status: Enabled}
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: !Split [',', !Ref AllowedWebOrigins]
+            AllowedMethods: [GET, PUT, HEAD]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /ecs/japx/vibely-backend
+      RetentionInDays: 30
+
+  EcsCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: japx-production
+      ClusterSettings:
+        - {Name: containerInsights, Value: enabled}
+
+  # Least-privilege execution role: reads ONLY AppDbSecret (japx_app) and app secrets, NEVER MasterUserSecret.
+  TaskExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: japx-ecs-rds-execution-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy
+      Policies:
+        - PolicyName: ReadJapXRuntimeSecrets
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource:
+                  - !Ref AppDbSecret
+                  - !Ref JwtSecret
+                  - !Ref AntibotSecret
+                  - !Ref OriginalityInternalTokenSecret
+                  - !Ref ModerationInternalTokenSecret
+                  - !Ref CuInternalTokenSecret
+                  - !Ref EnhancementInternalTokenSecret
+                  - !Ref TranslationInternalTokenSecret
+                  - !If [HasOAuthSecret, !Ref OptionalOAuthSecretArn, !Ref 'AWS::NoValue']
+                  - !If [HasOpenAiSecret, !Ref OptionalOpenAiSecretArn, !Ref 'AWS::NoValue']
+
+  TaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: japx-ecs-rds-task-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: ecs-tasks.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: JapXPrivateMediaBucketAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:ListBucket, s3:ListBucketMultipartUploads]
+                Resource: !GetAtt MediaBucket.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:AbortMultipartUpload, s3:ListMultipartUploadParts]
+                Resource: !Sub '${MediaBucket.Arn}/*'
+
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: japx-vibely-backend-rds
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: '1024'
+      Memory: '2048'
+      ExecutionRoleArn: !GetAtt TaskExecutionRole.Arn
+      TaskRoleArn: !GetAtt TaskRole.Arn
+      ContainerDefinitions:
+        - Name: vibely-backend
+          Image: !Ref ImageUri
+          Essential: true
+          PortMappings:
+            - {ContainerPort: 8080, Protocol: tcp}
+          Environment:
+            - {Name: SPRING_PROFILES_ACTIVE, Value: prod}
+            - {Name: PORT, Value: '8080'}
+            - {Name: SERVER_FORWARD_HEADERS_STRATEGY, Value: framework}
+            - Name: DB_URL
+              Value: !Sub 'jdbc:postgresql://${JapxPostgresDatabase.Endpoint.Address}:5432/japx?sslmode=verify-full&sslrootcert=/etc/ssl/certs/rds-global-bundle.pem'
+            - {Name: DB_SSL_MODE, Value: verify-full}
+            - {Name: DB_POOL_MAX_SIZE, Value: '12'}
+            - {Name: DB_POOL_MIN_IDLE, Value: '2'}
+            - {Name: FLYWAY_ENABLED, Value: 'true'}
+            - {Name: FLYWAY_VALIDATE_ON_MIGRATE, Value: 'true'}
+            - {Name: AWS_REGION, Value: !Ref AWS::Region}
+            - {Name: AWS_S3_BUCKET, Value: !Ref MediaBucket}
+            - {Name: APP_S3_ENABLED, Value: 'true'}
+            - {Name: APP_REDIS_ENABLED, Value: 'false'}
+            - {Name: APP_OAUTH2_ENABLED, Value: !Ref AppOAuth2Enabled}
+            - {Name: APP_AUTH_COOKIE_SECURE, Value: 'true'}
+            - {Name: APP_AUTH_COOKIE_SAME_SITE, Value: Lax}
+            - {Name: AUTH_COOKIE_DOMAIN, Value: !Ref AuthCookieDomain}
+            - {Name: CORS_ALLOWED_ORIGINS, Value: !Ref AllowedWebOrigins}
+            - {Name: FRONTEND_BASE_URL, Value: 'https://japx.app'}
+            - {Name: BACKEND_BASE_URL, Value: !Sub 'https://${ApiDomainName}'}
+            - {Name: OAUTH_PUBLIC_BASE_URL, Value: !Sub 'https://${ApiDomainName}'}
+            - {Name: DISCOVERY_OPENAI_ENABLED, Value: !Ref DiscoveryOpenAiEnabled}
+            - {Name: TURNKEY_AUTH_PROXY_CONFIG_ID, Value: !Ref TurnkeyAuthProxyConfigId}
+            - {Name: TURNKEY_ORGANIZATION_ID, Value: !Ref TurnkeyOrganizationId}
+            - {Name: TURNKEY_RP_ID, Value: !Ref TurnkeyRpId}
+          Secrets:
+            - {Name: DB_USERNAME, ValueFrom: !Sub '${AppDbSecret}:username::'}
+            - {Name: DB_PASSWORD, ValueFrom: !Sub '${AppDbSecret}:password::'}
+            - {Name: JWT_SECRET, ValueFrom: !Sub '${JwtSecret}:secret::'}
+            - {Name: ANTIBOT_HMAC_SECRET, ValueFrom: !Sub '${AntibotSecret}:secret::'}
+            - {Name: APP_ORIGINALITY_INTERNAL_TOKEN, ValueFrom: !Sub '${OriginalityInternalTokenSecret}:token::'}
+            - {Name: APP_MODERATION_INTERNAL_TOKEN, ValueFrom: !Sub '${ModerationInternalTokenSecret}:token::'}
+            - {Name: APP_CU_INTERNAL_TOKEN, ValueFrom: !Sub '${CuInternalTokenSecret}:token::'}
+            - {Name: APP_ENHANCEMENT_INTERNAL_TOKEN, ValueFrom: !Sub '${EnhancementInternalTokenSecret}:token::'}
+            - {Name: APP_TRANSLATION_INTERNAL_TOKEN, ValueFrom: !Sub '${TranslationInternalTokenSecret}:token::'}
+            - !If [HasOAuthSecret, {Name: GOOGLE_CLIENT_ID, ValueFrom: !Sub '${OptionalOAuthSecretArn}:GOOGLE_CLIENT_ID::'}, !Ref 'AWS::NoValue']
+            - !If [HasOAuthSecret, {Name: GOOGLE_CLIENT_SECRET, ValueFrom: !Sub '${OptionalOAuthSecretArn}:GOOGLE_CLIENT_SECRET::'}, !Ref 'AWS::NoValue']
+            - !If [HasOAuthSecret, {Name: FACEBOOK_CLIENT_ID, ValueFrom: !Sub '${OptionalOAuthSecretArn}:FACEBOOK_CLIENT_ID::'}, !Ref 'AWS::NoValue']
+            - !If [HasOAuthSecret, {Name: FACEBOOK_CLIENT_SECRET, ValueFrom: !Sub '${OptionalOAuthSecretArn}:FACEBOOK_CLIENT_SECRET::'}, !Ref 'AWS::NoValue']
+            - !If [HasOpenAiSecret, {Name: OPENAI_API_KEY, ValueFrom: !Sub '${OptionalOpenAiSecretArn}:api_key::'}, !Ref 'AWS::NoValue']
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref ApiLogGroup
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: api
+          HealthCheck:
+            Command: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/actuator/health || exit 1']
+            Interval: 30
+            Timeout: 5
+            Retries: 3
+            StartPeriod: 90
+
+  # Deployed only once ExistingAlbListenerArn is verified so JapxBackendTargetGroup is attached to an ALB listener.
+  ApiService:
+    Type: AWS::ECS::Service
+    Condition: HasVerifiedListener
+    DependsOn: JapxAlbListenerRule
+    Properties:
+      ServiceName: japx-vibely-api
+      Cluster: !Ref EcsCluster
+      LaunchType: FARGATE
+      DesiredCount: !Ref DesiredCount
+      TaskDefinition: !Ref TaskDefinition
+      HealthCheckGracePeriodSeconds: 120
+      DeploymentConfiguration:
+        DeploymentCircuitBreaker: {Enable: true, Rollback: true}
+        MaximumPercent: 200
+        MinimumHealthyPercent: 50
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: DISABLED
+          Subnets: !Ref PrivateSubnetIds
+          SecurityGroups: [!GetAtt BackendSecurityGroup.GroupId]
+      LoadBalancers:
+        - ContainerName: vibely-backend
+          ContainerPort: 8080
+          TargetGroupArn: !Ref JapxBackendTargetGroup
+
+Outputs:
+  RdsEndpoint:
+    Value: !GetAtt JapxPostgresDatabase.Endpoint.Address
+  RdsMasterAdminSecretArn:
+    Description: Master admin secret used ONLY once for initial pg_trgm + japx_app bootstrap
+    Value: !GetAtt JapxPostgresDatabase.MasterUserSecret.SecretArn
+  AppDbSecretArn:
+    Description: Restricted japx_app credentials secret used by ECS tasks
+    Value: !Ref AppDbSecret
+  TargetGroupArn:
+    Description: New IP-type Target Group (HTTP:8080, health check /actuator/health)
+    Value: !Ref JapxBackendTargetGroup
+  BackendSecurityGroupId:
+    Value: !GetAtt BackendSecurityGroup.GroupId
+  RdsSecurityGroupId:
+    Value: !GetAtt RdsSecurityGroup.GroupId
+  MediaBucketName:
+    Value: !Ref MediaBucket
+  TaskDefinitionArn:
+    Value: !Ref TaskDefinition

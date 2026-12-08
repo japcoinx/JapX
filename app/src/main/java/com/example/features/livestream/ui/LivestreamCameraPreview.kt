@@ -305,7 +305,12 @@ fun LivestreamCameraPreview(
                         })
                         .build()
 
-                    val targetRotation = textureView.display?.rotation ?: Surface.ROTATION_0
+                    val displayRotation = textureView.display?.rotation ?: Surface.ROTATION_0
+                    val targetRotation = if (displayRotation == Surface.ROTATION_0 || displayRotation == Surface.ROTATION_180) {
+                        Surface.ROTATION_0
+                    } else {
+                        displayRotation
+                    }
                     val previewBuilder = Preview.Builder()
                         .setResolutionSelector(resolutionSelector)
                         .setTargetRotation(targetRotation)
@@ -504,7 +509,9 @@ fun LivestreamCameraPreview(
                 isFinalizingRecording = false
                 if (ok && file != null && file.exists() && file.length() > 0L) {
                     val galleryUri = withContext(Dispatchers.IO) {
-                        VideoStorageHelper.saveVideoToDeviceGallery(context, file)
+                        val creatorHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+                        val branded = com.japx.media.signature.JapXVideoSignature.prepareBrandedVideo(context, file, creatorHandle) ?: file
+                        VideoStorageHelper.saveVideoToDeviceGallery(context, branded)
                     }
                     onRecordingFinalized(galleryUri ?: Uri.fromFile(file), null)
                 } else {

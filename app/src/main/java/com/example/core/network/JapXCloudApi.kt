@@ -5,6 +5,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -638,4 +639,635 @@ interface JapXCloudApi {
 
     @GET("users/{userId}/tips/received")
     suspend fun getUserReceivedTips(@Path("userId") userId: String): Response<ApiResponse<TipListResponse>>
+
+    // JapX Marketplace V2 Endpoints (Creator Economy, Real NFTs & Digital Rights)
+    @GET("marketplace/categories")
+    suspend fun getMarketplaceCategories(): Response<ApiResponse<List<MarketplaceCategoryDto>>>
+
+    @GET("marketplace/collections")
+    suspend fun getMarketplaceCollections(
+        @Query("creatorUserId") creatorUserId: String? = null
+    ): Response<ApiResponse<List<MarketplaceCollectionDto>>>
+
+    @POST("marketplace/collections")
+    suspend fun createMarketplaceCollection(
+        @Body body: CreateMarketplaceCollectionRequest
+    ): Response<ApiResponse<MarketplaceCollectionDto>>
+
+    @GET("marketplace/listings")
+    suspend fun getMarketplaceListings(
+        @Query("assetType") assetType: String? = null,
+        @Query("category") category: String? = null,
+        @Query("search") search: String? = null,
+        @Query("licenceType") licenceType: String? = null,
+        @Query("minPriceJapRaw") minPriceJapRaw: String? = null,
+        @Query("maxPriceJapRaw") maxPriceJapRaw: String? = null,
+        @Query("verifiedOnly") verifiedOnly: String? = null,
+        @Query("sort") sort: String? = null,
+        @Query("creatorUserId") creatorUserId: String? = null
+    ): Response<ApiResponse<MarketplaceCatalogResponse>>
+
+    @GET("marketplace/listings/{id}")
+    suspend fun getMarketplaceListing(
+        @Path("id") listingId: String
+    ): Response<ApiResponse<MarketplaceListingDto>>
+
+    @POST("marketplace/listings")
+    suspend fun createMarketplaceListing(
+        @Body body: CreateMarketplaceListingRequest
+    ): Response<ApiResponse<MarketplaceListingDto>>
+
+    @PATCH("marketplace/listings/{id}")
+    suspend fun updateMarketplaceListing(
+        @Path("id") listingId: String,
+        @Body body: UpdateMarketplaceListingRequest
+    ): Response<ApiResponse<MarketplaceListingDto>>
+
+    @DELETE("marketplace/listings/{id}")
+    suspend fun deleteMarketplaceListing(
+        @Path("id") listingId: String
+    ): Response<ApiResponse<MarketplaceDeleteResultDto>>
+
+    @POST("marketplace/listings/{id}/events")
+    suspend fun trackMarketplaceListingEvent(
+        @Path("id") listingId: String,
+        @Body body: MarketplaceEventRequest
+    ): Response<ApiResponse<MarketplaceEventCountsDto>>
+
+    @POST("marketplace/uploads/presign")
+    suspend fun presignMarketplaceUpload(
+        @Body body: MarketplacePresignRequest
+    ): Response<ApiResponse<MarketplacePresignedUploadDto>>
+
+    @POST("marketplace/music/licences")
+    suspend fun registerMarketplaceMusicLicence(
+        @Body body: RegisterMusicLicenceRequest
+    ): Response<ApiResponse<MusicRightsDto>>
+
+    @POST("marketplace/models/licences")
+    suspend fun registerMarketplaceModelLicence(
+        @Body body: RegisterModelLicenceRequest
+    ): Response<ApiResponse<ModelLicenceRegisteredResponse>>
+
+    @POST("marketplace/videos/licences")
+    suspend fun registerMarketplaceVideoLicence(
+        @Body body: RegisterVideoLicenceRequest
+    ): Response<ApiResponse<VideoRightsDto>>
+
+    @GET("marketplace/nfts/contracts")
+    suspend fun getMarketplaceNftContracts(): Response<ApiResponse<List<NftContractConfigDto>>>
+
+    @POST("marketplace/nfts/mint")
+    suspend fun mintOrVerifyMarketplaceNft(
+        @Body body: MintMarketplaceNftRequest
+    ): Response<ApiResponse<MarketplaceNftDto>>
+
+    @GET("marketplace/nfts/{tokenId}")
+    suspend fun getMarketplaceNftDetails(
+        @Path("tokenId") tokenId: String
+    ): Response<ApiResponse<MarketplaceNftDto>>
+
+    @POST("marketplace/purchases")
+    suspend fun purchaseMarketplaceListing(
+        @Body body: CreateMarketplacePurchaseRequest
+    ): Response<ApiResponse<MarketplacePurchaseResultDto>>
+
+    @GET("marketplace/purchases/{purchaseId}")
+    suspend fun getMarketplacePurchase(
+        @Path("purchaseId") purchaseId: String
+    ): Response<ApiResponse<MarketplacePurchaseLookupDto>>
+
+    @GET("marketplace/purchases/{purchaseId}/certificate")
+    suspend fun getMarketplacePurchaseCertificate(
+        @Path("purchaseId") purchaseId: String
+    ): Response<ApiResponse<LicenceCertificateDto>>
+
+    @POST("marketplace/moderation/report")
+    suspend fun reportMarketplaceListing(
+        @Body body: MarketplaceReportRequest
+    ): Response<ApiResponse<MarketplaceModerationRecordDto>>
+
+    @GET("marketplace/moderation/status/{listingId}")
+    suspend fun getMarketplaceModerationStatus(
+        @Path("listingId") listingId: String
+    ): Response<ApiResponse<MarketplaceModerationStatusDto>>
+
+    @POST("marketplace/moderation/appeal")
+    suspend fun submitMarketplaceAppeal(
+        @Body body: MarketplaceAppealRequest
+    ): Response<ApiResponse<MarketplaceModerationRecordDto>>
+
+    @GET("marketplace/creator/dashboard")
+    suspend fun getMarketplaceCreatorDashboard(): Response<ApiResponse<MarketplaceCreatorDashboardDto>>
 }
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceCategoryDto(
+    val id: String = "",
+    val slug: String = "",
+    val displayName: String = "",
+    val assetType: String = "NFT_ART",
+    val description: String = "",
+    val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceCollectionDto(
+    val id: String = "",
+    val creatorUserId: String = "",
+    val name: String = "",
+    val slug: String = "",
+    val description: String = "",
+    val coverImageUrl: String? = null,
+    val assetType: String = "NFT_ART",
+    val network: String? = null,
+    val contractAddress: String? = null,
+    val isVerified: Boolean = false,
+    val createdAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateMarketplaceCollectionRequest(
+    val name: String,
+    val description: String = "",
+    val coverImageUrl: String? = null,
+    val assetType: String,
+    val network: String? = null,
+    val contractAddress: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CollaboratorSplitDto(
+    val name: String = "",
+    val userId: String? = null,
+    val walletAddress: String? = null,
+    val role: String = "Contributor",
+    val shareBps: Int = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class MusicRightsDto(
+    val id: String = "",
+    val listingId: String = "",
+    val rightsCategory: String = "",
+    val artistName: String = "",
+    val trackTitle: String = "",
+    val albumTitle: String? = null,
+    val isrcCode: String? = null,
+    val bpm: Int? = null,
+    val durationSeconds: Int = 0,
+    val masterSplitBps: Int = 0,
+    val publishingSplitBps: Int = 0,
+    val collaborators: List<CollaboratorSplitDto> = emptyList(),
+    val territory: String = "Worldwide",
+    val durationTerm: String = "Perpetual",
+    val commercialUseAllowed: Boolean = true,
+    val stemsIncluded: Boolean = false,
+    val copyrightAssignmentIncluded: Boolean = false,
+    val authorityDeclaration: String = "",
+    val protectedPreviewUrl: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class PhotoRightsDto(
+    val id: String = "",
+    val listingId: String = "",
+    val licenceCategory: String = "",
+    val photographerName: String = "",
+    val photographerCopyrightRetained: Boolean = true,
+    val modelName: String = "",
+    val modelReleaseId: String = "",
+    val contentStyle: String = "EDITORIAL",
+    val usageScope: String = "",
+    val territory: String = "Worldwide",
+    val durationTerm: String = "12 Months",
+    val isExclusive: Boolean = false,
+    val exclusiveLockedUntil: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class VideoRightsDto(
+    val id: String = "",
+    val listingId: String = "",
+    val licenceCategory: String = "",
+    val resolution: String = "",
+    val frameRate: Int = 30,
+    val durationSeconds: Int = 0,
+    val aspectRatio: String = "16:9",
+    val audioIncluded: Boolean = true,
+    val territory: String = "Worldwide",
+    val durationTerm: String = "Perpetual",
+    val protectedPreviewUrl: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class NftAttributeDto(
+    val trait_type: String = "",
+    val value: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceNftDto(
+    val id: String = "",
+    val listingId: String = "",
+    val creatorUserId: String = "",
+    val network: String = "",
+    val tokenStandard: String = "",
+    val contractAddress: String = "",
+    val tokenId: String? = null,
+    val mintStatus: String = "PREPARED",
+    val mintTxHash: String? = null,
+    val ownerWalletAddress: String? = null,
+    val metadataUri: String = "",
+    val contentHash: String = "",
+    val licenceReference: String = "",
+    val verifiedBlockNumber: Long? = null,
+    val mintedAt: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceListingDto(
+    val id: String = "",
+    val creatorUserId: String = "",
+    val creatorHandle: String = "",
+    val collectionId: String? = null,
+    val categoryId: String? = null,
+    val assetType: String = "NFT_ART",
+    val title: String = "",
+    val description: String = "",
+    val previewImageUrl: String = "",
+    val protectedPreviewUrl: String? = null,
+    val primaryMediaId: String? = null,
+    val licenceType: String = "COMMERCIAL_LICENCE",
+    val licenceDisplayLabel: String = "Commercial Licence",
+    val rightsSummary: String = "",
+    val priceJapRaw: String = "0",
+    val priceJapFormatted: String = "0",
+    val priceJapDecimals: Int = 6,
+    val paymentAssetId: String = "sol_jap",
+    val network: String = "Solana",
+    val sellerWalletAddress: String = "",
+    val royaltyBps: Int = 500,
+    val supplyTotal: Int = 1,
+    val supplyRemaining: Int = 1,
+    val isForSale: Boolean = true,
+    val isExclusive: Boolean = false,
+    val hasActivePurchases: Boolean = false,
+    val verificationStatus: String = "UNVERIFIED",
+    val isVerifiedSeller: Boolean = false,
+    val moderationStatus: String = "APPROVED",
+    val listingStatus: String = "PUBLISHED",
+    val copyrightNotice: String = "",
+    val tags: List<String> = emptyList(),
+    val viewsCount: Long = 0,
+    val previewPlaysCount: Long = 0,
+    val purchasesCount: Long = 0,
+    val nft: MarketplaceNftDto? = null,
+    val musicRights: MusicRightsDto? = null,
+    val photoRights: PhotoRightsDto? = null,
+    val videoRights: VideoRightsDto? = null,
+    val createdAt: String = "",
+    val updatedAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceTrendingCreatorDto(
+    val creatorUserId: String = "",
+    val creatorHandle: String = "",
+    val isVerifiedSeller: Boolean = false,
+    val listingsCount: Int = 0,
+    val salesCount: Long = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceVerifiedSellerDto(
+    val creatorUserId: String = "",
+    val creatorHandle: String = "",
+    val isVerifiedSeller: Boolean = false,
+    val verificationStatus: String = "UNVERIFIED"
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePaymentConfigDto(
+    val defaultAssetId: String = "sol_jap",
+    val solanaJapMint: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceCatalogResponse(
+    val items: List<MarketplaceListingDto> = emptyList(),
+    val trendingCreators: List<MarketplaceTrendingCreatorDto> = emptyList(),
+    val featuredCollections: List<MarketplaceCollectionDto> = emptyList(),
+    val featuredVerifiedSellers: List<MarketplaceVerifiedSellerDto> = emptyList(),
+    val totalCount: Int = 0,
+    val paymentConfig: MarketplacePaymentConfigDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateMarketplaceListingRequest(
+    val assetType: String,
+    val title: String,
+    val description: String,
+    val previewImageUrl: String,
+    val protectedPreviewUrl: String? = null,
+    val primaryMediaId: String? = null,
+    val collectionId: String? = null,
+    val categoryId: String? = null,
+    val licenceType: String,
+    val priceJapRaw: String,
+    val priceJapDecimals: Int = 6,
+    val paymentAssetId: String = "sol_jap",
+    val network: String = "Solana",
+    val sellerWalletAddress: String,
+    val royaltyBps: Int = 500,
+    val supplyTotal: Int = 1,
+    val isExclusive: Boolean = false,
+    val copyrightNotice: String? = null,
+    val tags: List<String> = emptyList(),
+    val publishImmediately: Boolean = true
+)
+
+@JsonClass(generateAdapter = false)
+data class UpdateMarketplaceListingRequest(
+    val title: String? = null,
+    val description: String? = null,
+    val priceJapRaw: String? = null,
+    val isForSale: Boolean? = null,
+    val licenceType: String? = null,
+    val listingStatus: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceDeleteResultDto(
+    val listingId: String = "",
+    val status: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceEventRequest(
+    val eventType: String
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceEventCountsDto(
+    val viewsCount: Long = 0,
+    val previewPlaysCount: Long = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePresignRequest(
+    val fileName: String,
+    val mimeType: String,
+    val fileSizeBytes: Long,
+    val mediaRole: String,
+    val listingId: String? = null,
+    val contentSha256: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePresignedUploadDto(
+    val mediaId: String = "",
+    val uploadUrl: String = "",
+    val objectKey: String = "",
+    val publicPreviewUrl: String? = null,
+    val lockedObjectKey: String? = null,
+    val contentSha256: String = "",
+    val expiresInSeconds: Int = 900
+)
+
+@JsonClass(generateAdapter = false)
+data class RegisterMusicLicenceRequest(
+    val listingId: String,
+    val rightsCategory: String,
+    val artistName: String,
+    val trackTitle: String,
+    val albumTitle: String? = null,
+    val isrcCode: String? = null,
+    val bpm: Int? = null,
+    val durationSeconds: Int,
+    val masterSplitBps: Int,
+    val publishingSplitBps: Int,
+    val collaborators: List<CollaboratorSplitDto> = emptyList(),
+    val territory: String = "Worldwide",
+    val durationTerm: String = "Perpetual",
+    val commercialUseAllowed: Boolean = true,
+    val stemsIncluded: Boolean = false,
+    val copyrightAssignmentIncluded: Boolean = false,
+    val authorityDeclaration: String,
+    val protectedPreviewUrl: String,
+    val lockedMasterKey: String
+)
+
+@JsonClass(generateAdapter = false)
+data class RegisterModelLicenceRequest(
+    val listingId: String,
+    val licenceCategory: String,
+    val photographerName: String,
+    val photographerCopyrightRetained: Boolean = true,
+    val modelLegalName: String,
+    val modelStageName: String? = null,
+    val modelAgeVerified: Boolean,
+    val consentSigned: Boolean,
+    val releaseDocumentUrl: String,
+    val releaseDocumentSha256: String,
+    val signedDate: String,
+    val contentStyle: String = "EDITORIAL",
+    val usageScope: String,
+    val territory: String = "Worldwide",
+    val durationTerm: String = "12 Months",
+    val isExclusive: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class ModelReleaseDto(
+    val id: String = "",
+    val verificationStatus: String = "PENDING",
+    val modelAgeVerified: Boolean = false,
+    val consentSigned: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class ModelLicenceRegisteredResponse(
+    val photoRights: PhotoRightsDto? = null,
+    val modelRelease: ModelReleaseDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class RegisterVideoLicenceRequest(
+    val listingId: String,
+    val licenceCategory: String,
+    val resolution: String,
+    val frameRate: Int,
+    val durationSeconds: Int,
+    val aspectRatio: String = "16:9",
+    val audioIncluded: Boolean = true,
+    val territory: String = "Worldwide",
+    val durationTerm: String = "Perpetual",
+    val protectedPreviewUrl: String,
+    val lockedMasterKey: String
+)
+
+@JsonClass(generateAdapter = false)
+data class NftContractConfigDto(
+    val network: String = "",
+    val tokenStandard: String = "",
+    val contractAddress: String = "",
+    val configured: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class MintMarketplaceNftRequest(
+    val listingId: String,
+    val network: String,
+    val tokenStandard: String,
+    val contractAddress: String? = null,
+    val ownerWalletAddress: String,
+    val mintTxHash: String? = null,
+    val tokenId: String? = null,
+    val metadataUri: String? = null,
+    val collectionName: String? = null,
+    val attributes: List<NftAttributeDto> = emptyList(),
+    val contentHash: String,
+    val licenceReference: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateMarketplacePurchaseRequest(
+    val listingId: String,
+    val buyerWalletAddress: String,
+    val assetId: String,
+    val amountRaw: String,
+    val decimals: Int,
+    val transactionSignature: String,
+    val idempotencyKey: String,
+    val licenceAccepted: Boolean
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePurchaseDto(
+    val id: String = "",
+    val listingId: String = "",
+    val listingTitle: String = "",
+    val assetType: String = "",
+    val buyerUserId: String = "",
+    val sellerUserId: String = "",
+    val buyerWalletAddress: String = "",
+    val sellerWalletAddress: String = "",
+    val assetId: String = "sol_jap",
+    val network: String = "Solana",
+    val totalPaidRaw: String = "0",
+    val totalPaidFormatted: String = "0",
+    val platformFeeRaw: String = "0",
+    val platformFeeFormatted: String = "0",
+    val royaltyAmountRaw: String = "0",
+    val royaltyAmountFormatted: String = "0",
+    val sellerPayoutRaw: String = "0",
+    val sellerPayoutFormatted: String = "0",
+    val decimals: Int = 6,
+    val transactionSignature: String = "",
+    val idempotencyKey: String = "",
+    val settlementState: String = "COMPLETED",
+    val licenceAccepted: Boolean = true,
+    val escrowStatus: String = "RELEASED",
+    val createdAt: String = "",
+    val completedAt: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class LicenceCertificateDto(
+    val id: String = "",
+    val purchaseId: String = "",
+    val listingId: String = "",
+    val buyerUserId: String = "",
+    val sellerUserId: String = "",
+    val licenceType: String = "",
+    val licenceDisplayLabel: String = "",
+    val certificateCode: String = "",
+    val territory: String = "",
+    val durationTerm: String = "",
+    val isExclusive: Boolean = false,
+    val copyrightTransferred: Boolean = false,
+    val rightsSummary: String = "",
+    val assetTitle: String = "",
+    val transactionSignature: String = "",
+    val unlockedDownloadKey: String? = null,
+    val issuedAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePurchaseResultDto(
+    val purchase: MarketplacePurchaseDto,
+    val certificate: LicenceCertificateDto,
+    val created: Boolean = true
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplacePurchaseLookupDto(
+    val purchase: MarketplacePurchaseDto,
+    val certificate: LicenceCertificateDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceReportRequest(
+    val listingId: String,
+    val reasonCode: String,
+    val details: String
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceAppealRequest(
+    val listingId: String,
+    val explanation: String,
+    val evidenceUrl: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceModerationRecordDto(
+    val id: String = "",
+    val listingId: String = "",
+    val source: String = "",
+    val reasonCode: String = "",
+    val details: String = "",
+    val decision: String = "",
+    val reviewerNotes: String? = null,
+    val createdAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceModerationStatusDto(
+    val listingId: String = "",
+    val moderationStatus: String = "",
+    val listingStatus: String = "",
+    val history: List<MarketplaceModerationRecordDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceDashboardSummaryDto(
+    val totalListings: Int = 0,
+    val publishedListings: Int = 0,
+    val pendingReviewListings: Int = 0,
+    val totalViews: Long = 0,
+    val totalPreviews: Long = 0,
+    val totalSalesCount: Int = 0,
+    val conversionRatePercent: Double = 0.0,
+    val grossVolumeFormatted: String = "0",
+    val platformFeesFormatted: String = "0",
+    val netEarningsFormatted: String = "0",
+    val royaltyEarningsFormatted: String = "0"
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceCollectionPurchaseItemDto(
+    val purchase: MarketplacePurchaseDto,
+    val certificate: LicenceCertificateDto? = null,
+    val listing: MarketplaceListingDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class MarketplaceCreatorDashboardDto(
+    val userId: String = "",
+    val summary: MarketplaceDashboardSummaryDto = MarketplaceDashboardSummaryDto(),
+    val myListings: List<MarketplaceListingDto> = emptyList(),
+    val mySales: List<MarketplacePurchaseDto> = emptyList(),
+    val myCollection: List<MarketplaceCollectionPurchaseItemDto> = emptyList()
+)

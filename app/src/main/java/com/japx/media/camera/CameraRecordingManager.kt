@@ -469,20 +469,16 @@ class CameraRecordingManager {
         val localTexMatrix = FloatArray(16)
         System.arraycopy(stMatrix, 0, localTexMatrix, 0, 16)
 
+        // CameraX SurfaceTexture transform already handles buffer orientation and cropping.
+        // Apply rotation in texture coordinate space or mvpMatrix depending on sensor rotation.
         if (sensorRotationDegrees != 0) {
             Matrix.translateM(localTexMatrix, 0, 0.5f, 0.5f, 0f)
             Matrix.rotateM(localTexMatrix, 0, sensorRotationDegrees.toFloat(), 0f, 0f, 1f)
             Matrix.translateM(localTexMatrix, 0, -0.5f, -0.5f, 0f)
         }
 
-        if (mirrorHorizontal) {
-            Matrix.translateM(localTexMatrix, 0, 0.5f, 0.5f, 0f)
-            Matrix.scaleM(localTexMatrix, 0, -1f, 1f, 1f)
-            Matrix.translateM(localTexMatrix, 0, -0.5f, -0.5f, 0f)
-        }
-
         Matrix.setIdentityM(scaleMatrix, 0)
-        Matrix.scaleM(scaleMatrix, 0, sx, sy, 1f)
+        Matrix.scaleM(scaleMatrix, 0, if (mirrorHorizontal) -sx else sx, sy, 1f)
         System.arraycopy(scaleMatrix, 0, mvpMatrix, 0, 16)
 
         GLES20.glUseProgram(shaderProgram)
@@ -572,9 +568,14 @@ class CameraRecordingManager {
             EGL14.EGL_NONE
         )
 
-        val unifiedCfg = (if (supportsRecordable) chooseConfig(display, recordableWindowPbufferAttrs) else null)
+        val isEmulator = android.os.Build.FINGERPRINT.contains("generic") ||
+            android.os.Build.MODEL.contains("google_sdk") ||
+            android.os.Build.HARDWARE.contains("goldfish") ||
+            android.os.Build.HARDWARE.contains("ranchu")
+
+        val unifiedCfg = (if (supportsRecordable && !isEmulator) chooseConfig(display, recordableWindowPbufferAttrs) else null)
             ?: chooseConfig(display, previewWindowPbufferAttrs)
-            ?: (if (supportsRecordable) chooseConfig(display, recordableWindowOnlyAttrs) else null)
+            ?: (if (supportsRecordable && !isEmulator) chooseConfig(display, recordableWindowOnlyAttrs) else null)
             ?: chooseConfig(display, windowOnlyAttrs)
             ?: return
 
@@ -586,7 +587,7 @@ class CameraRecordingManager {
             0
         )
         if (ctx == EGL14.EGL_NO_CONTEXT) {
-            EGL14.eglGetError()
+            while (EGL14.eglGetError() != EGL14.EGL_SUCCESS) { }
             return
         }
 
@@ -598,7 +599,7 @@ class CameraRecordingManager {
                 0
             )
         }.getOrElse { EGL14.EGL_NO_SURFACE }
-        EGL14.eglGetError()
+        while (EGL14.eglGetError() != EGL14.EGL_SUCCESS) { }
         eglDisplay = display
         eglConfig = unifiedCfg
         eglContext = ctx

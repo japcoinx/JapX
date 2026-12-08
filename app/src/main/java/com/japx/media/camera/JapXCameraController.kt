@@ -408,7 +408,12 @@ class JapXCameraController : ViewModel() {
                     .setResolutionFilter(resolutionFilter)
                     .build()
 
-                val targetRotation = textureView.display?.rotation ?: Surface.ROTATION_0
+                val displayRotation = textureView.display?.rotation ?: Surface.ROTATION_0
+                val targetRotation = if (displayRotation == Surface.ROTATION_0 || displayRotation == Surface.ROTATION_180) {
+                    Surface.ROTATION_0
+                } else {
+                    displayRotation
+                }
                 val previewBuilder = Preview.Builder()
                     .setResolutionSelector(previewSelector)
                     .setTargetRotation(targetRotation)
@@ -680,7 +685,9 @@ class JapXCameraController : ViewModel() {
             _uiState.update { it.copy(isRecording = false, isFinalizing = false) }
             if (finalized && file != null && file.exists() && file.length() > 0L) {
                 withContext(Dispatchers.IO) {
-                    VideoStorageHelper.saveVideoToDeviceGallery(context, file)
+                    val creatorHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+                    val branded = com.japx.media.signature.JapXVideoSignature.prepareBrandedVideo(context, file, creatorHandle) ?: file
+                    VideoStorageHelper.saveVideoToDeviceGallery(context, branded)
                 }
                 onSuccess(Uri.fromFile(file))
             } else {

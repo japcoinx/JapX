@@ -162,7 +162,13 @@ fun AppNavigation(
             WalletScreen()
         }
         composable(Destinations.MARKETPLACE) {
-            com.example.features.marketplace.ui.MarketplaceScreen()
+            com.example.features.marketplace.ui.MarketplaceScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
+                onNavigateToCreatorProfile = { creatorId ->
+                    navController.navigate("user_profile/${Uri.encode(creatorId)}")
+                }
+            )
         }
         composable(Destinations.DAO) {
             com.example.features.dao.ui.DaoScreen()

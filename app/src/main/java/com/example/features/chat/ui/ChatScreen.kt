@@ -23,6 +23,9 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -177,31 +180,60 @@ fun ChatScreen(
         }
     }
 
+    var showSecuritySheet by remember { mutableStateOf(false) }
+    var showSearchBar by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val isVerifiedContact = remember(contactName) { viewModel.isContactVerified(context, contactName) }
+    var contactVerifiedState by remember { mutableStateOf(isVerifiedContact) }
+
+    val cleanName = if (contactName.startsWith("@")) contactName else "@$contactName"
+    val avatarUrl = when {
+        cleanName.contains("satoshi", true) -> "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=500&q=80"
+        cleanName.contains("crypto", true) -> "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=500&q=80"
+        cleanName.contains("solana", true) -> "https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=500&q=80"
+        cleanName.contains("vitalik", true) -> "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&q=80"
+        else -> "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80"
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showSecuritySheet = true }
+                    ) {
+                        AsyncImage(
+                            model = avatarUrl,
+                            contentDescription = cleanName,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(Gold600),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                contactName.firstOrNull()?.uppercase() ?: "?",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(contactName, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Slate50)
+                                .border(1.dp, Slate700, CircleShape)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Lock, contentDescription = "Encrypted", tint = Emerald400, modifier = Modifier.size(12.dp))
+                                Text(cleanName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Slate50, maxLines = 1)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("End-to-end encrypted", fontSize = 12.sp, color = Emerald400)
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "Verified Creator",
+                                    tint = Gold400,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Lock, contentDescription = "Encrypted", tint = Emerald400, modifier = Modifier.size(11.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    if (contactVerifiedState) "E2EE v2 • Verified" else "E2EE v2 (Tap to verify)",
+                                    fontSize = 11.sp,
+                                    color = if (contactVerifiedState) Emerald400 else Slate400
+                                )
                             }
                         }
                     }
@@ -209,6 +241,15 @@ fun ChatScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Slate50)
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showSecuritySheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Security,
+                            contentDescription = "Security Verification",
+                            tint = if (contactVerifiedState) Emerald400 else Gold400
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -558,6 +599,139 @@ fun ChatScreen(
             textContentColor = Slate300
         )
     }
+
+    if (showSecuritySheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val safetyNumber = remember(contactName) { viewModel.getSafetyNumber(context, contactName) }
+        val qrBitmap = remember(safetyNumber) {
+            com.example.features.wallet.ui.QrCodeHelper.generateQrBitmap("japx-e2ee:v2:$cleanName:$safetyNumber", 380)
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = { showSecuritySheet = false },
+            sheetState = sheetState,
+            containerColor = Slate900,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Slate600) }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Security, contentDescription = null, tint = Emerald400, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("End-to-End Encryption Security", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Slate50)
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Verify that this DM with $cleanName is cryptographically secure and protected against interception.",
+                    color = Slate400,
+                    fontSize = 12.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (qrBitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(160.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White)
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.foundation.Image(
+                            bitmap = qrBitmap,
+                            contentDescription = "Safety Number QR Code",
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text("Safety Number", color = Gold400, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Surface(
+                    color = Slate950,
+                    shape = RoundedCornerShape(8.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate800)
+                ) {
+                    Text(
+                        text = safetyNumber,
+                        color = Slate200,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 20.sp,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Slate800)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Mark Contact as Verified", color = Slate50, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Confirm you matched safety numbers or scanned QR code", color = Slate400, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = contactVerifiedState,
+                        onCheckedChange = { checked ->
+                            contactVerifiedState = checked
+                            viewModel.setContactVerified(context, contactName, checked)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Slate950,
+                            checkedTrackColor = Emerald400,
+                            uncheckedThumbColor = Slate400,
+                            uncheckedTrackColor = Slate700
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Surface(
+                    color = Slate950,
+                    shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate800),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Cryptographic Details", color = Slate400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("• Protocol: JAPX-E2EE-V2 with Double Ratchet", color = Slate300, fontSize = 11.sp)
+                        Text("• Key Agreement: ECDH NIST P-256 (secp256r1)", color = Slate300, fontSize = 11.sp)
+                        Text("• Symmetric Cipher: AES-256-GCM (128-bit authentication tag)", color = Slate300, fontSize = 11.sp)
+                        Text("• Forward Secrecy: Monotonic HMAC-SHA256 KDF Ratchet", color = Slate300, fontSize = 11.sp)
+                        Text("• Keystore: Protected by AndroidKeyStore", color = Slate300, fontSize = 11.sp)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = { showSecuritySheet = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold600, contentColor = Slate950),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Done", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -566,6 +740,8 @@ fun MessageBubble(
     isUnlocked: Boolean = false,
     onUnlockClick: () -> Unit = {}
 ) {
+    var showReactions by remember { mutableStateOf(false) }
+    var selectedReaction by remember { mutableStateOf<String?>(null) }
     val alignment = if (message.isFromMe) Alignment.CenterEnd else Alignment.CenterStart
     val backgroundColor = if (message.isFromMe) Gold600 else Slate800
     val shape = if (message.isFromMe) {
@@ -576,9 +752,35 @@ fun MessageBubble(
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = alignment) {
         Column(horizontalAlignment = if (message.isFromMe) Alignment.End else Alignment.Start) {
+            if (showReactions) {
+                Row(
+                    modifier = Modifier
+                        .padding(bottom = 4.dp)
+                        .background(Slate900, RoundedCornerShape(16.dp))
+                        .border(1.dp, Slate700, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("❤️", "👍", "🔥", "🚀", "😍").forEach { emoji ->
+                        Text(
+                            text = emoji,
+                            fontSize = 16.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    selectedReaction = if (selectedReaction == emoji) null else emoji
+                                    showReactions = false
+                                }
+                                .padding(2.dp)
+                        )
+                    }
+                }
+            }
+
             Box(
                 modifier = Modifier
+                    .clip(shape)
                     .background(backgroundColor, shape)
+                    .clickable { showReactions = !showReactions }
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 if (message.tipAmount > 0) {
@@ -645,7 +847,17 @@ fun MessageBubble(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            if (selectedReaction != null) {
+                Surface(
+                    color = Slate900,
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Slate700),
+                    modifier = Modifier.offset(y = (-4).dp)
+                ) {
+                    Text(selectedReaction!!, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
+            Spacer(modifier = Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (message.isEncrypted) {
                     Icon(

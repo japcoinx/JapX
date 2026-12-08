@@ -284,15 +284,22 @@ fun LivestreamScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Real CameraX live viewfinder before going live
-                sharedCameraPreview(
-                    Modifier
+                // Real CameraX live viewfinder before going live (TikTok-style upright 9:16 portrait)
+                Box(
+                    modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp)),
-                    false,
-                    isMuted
-                )
+                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    sharedCameraPreview(
+                        Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(20.dp)),
+                        false,
+                        isMuted
+                    )
+                }
 
                 OutlinedTextField(
                     value = streamTitle,

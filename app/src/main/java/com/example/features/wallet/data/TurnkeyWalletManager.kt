@@ -1539,6 +1539,80 @@ object TurnkeyWalletManager {
         return BlockchainRpcClient.broadcastEvmSignedTransaction(network, signedTx)
     }
 
+    /**
+     * Signs and broadcasts an arbitrary EVM smart-contract call (e.g., verified ERC-721 / ERC-1155 NFT mint)
+     * through Turnkey's hardware enclave without fabricating contract addresses.
+     */
+    suspend fun executeEvmContractCall(
+        network: BlockchainNetwork,
+        contractAddress: String,
+        calldataHex: String,
+        valueWei: BigInteger = BigInteger.ZERO,
+        gasLimit: BigInteger = BigInteger.valueOf(220_000L),
+        waitForConfirmation: Boolean = true
+    ): Result<String> {
+        val state = _uiState.value
+        if (!state.isAuthenticated) {
+            return Result.failure(IllegalStateException("Sign in to your JapX Wallet first."))
+        }
+        val fromAddress = state.addressFor(network)
+            ?: return Result.failure(IllegalStateException("Missing ${network.displayName} wallet account."))
+        if (!RawTransactionBuilder.isValidEvmAddress(contractAddress)) {
+            return Result.failure(IllegalArgumentException("Invalid EVM contract address."))
+        }
+        val calldataBytes = runCatching { RawTransactionBuilder.hexToBytes(calldataHex) }
+            .getOrElse { return Result.failure(IllegalArgumentException("Invalid contract calldata hex.")) }
+        val subOrgId = TurnkeyContext.session.value?.organizationId
+            ?: return Result.failure(IllegalStateException("Wallet session expired. Please sign in again."))
+
+        _uiState.update { it.copy(isBusy = true, errorMessage = null, statusMessage = null) }
+        return runCatching {
+            val txHash = withContext(Dispatchers.IO) {
+                val (nonce, priorityFee, maxFee) = BlockchainRpcClient.getEvmTxParams(network, fromAddress)
+                val unsignedHex = RawTransactionBuilder.buildEvmEip1559TransferUnsignedHex(
+                    chainId = network.chainId.toLong(),
+                    nonce = nonce,
+                    maxPriorityFeePerGas = priorityFee,
+                    maxFeePerGas = maxFee,
+                    gasLimit = gasLimit,
+                    toAddress = contractAddress,
+                    valueWei = valueWei,
+                    data = calldataBytes
+                )
+                val signedRes = TurnkeyContext.client.signTransaction(
+                    TSignTransactionBody(
+                        organizationId = subOrgId,
+                        signWith = fromAddress,
+                        unsignedTransaction = unsignedHex,
+                        type = V1TransactionType.TRANSACTION_TYPE_ETHEREUM
+                    )
+                )
+                val signedTx = signedRes.activity.result.signTransactionResult?.signedTransaction
+                    ?: error("Contract transaction signing did not complete.")
+                val broadcastHash = BlockchainRpcClient.broadcastEvmSignedTransaction(network, signedTx)
+                if (waitForConfirmation) {
+                    BlockchainRpcClient.awaitEvmTransactionConfirmation(network, broadcastHash).getOrThrow()
+                }
+                broadcastHash
+            }
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    statusMessage = "Contract call confirmed on ${network.displayName}: ${txHash.take(14)}…"
+                )
+            }
+            refreshBalancesAndHistory()
+            txHash
+        }.onFailure { err ->
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    errorMessage = err.localizedMessage ?: "Contract transaction failed on ${network.displayName}."
+                )
+            }
+        }
+    }
+
     suspend fun logout() {
         runCatching { TurnkeyContext.clearSession() }
         backfilledWalletIds.clear()

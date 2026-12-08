@@ -26,21 +26,36 @@ class ChatViewModel(private val repository: ChatRepository) : ViewModel() {
         )
     }
 
-    fun sendMessage(contactName: String, text: String, isFromMe: Boolean = true, tipAmount: Int = 0, isPrivateMedia: Boolean = false, mediaPrice: Int = 0, mediaUrl: String = "") {
+    fun sendMessage(
+        contactName: String,
+        text: String,
+        isFromMe: Boolean = true,
+        tipAmount: Int = 0,
+        isPrivateMedia: Boolean = false,
+        mediaPrice: Int = 0,
+        mediaUrl: String = ""
+    ) {
         viewModelScope.launch {
             repository.sendMessage(contactName, text, isFromMe, tipAmount, isPrivateMedia, mediaPrice, mediaUrl)
-            // Simulate reply
-            if (isFromMe) {
-                kotlinx.coroutines.delay(1000)
-                if (tipAmount > 0) {
-                    repository.sendMessage(contactName, "Wow! Thanks for the $tipAmount \$JAP tip! 😘", false)
-                } else if (isPrivateMedia) {
-                    repository.sendMessage(contactName, "Ooh, I'll unlock this soon... 😏", false)
-                } else {
-                    repository.sendMessage(contactName, "Thanks for your DM! (Auto-reply)", false)
-                }
-            }
         }
+    }
+
+    fun getSafetyNumber(context: android.content.Context, contactName: String): String {
+        val myHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+        val session = com.example.services.messaging.JapXSessionManager.getOrCreateSession(context, myHandle, contactName)
+        return session.safetyNumber
+    }
+
+    fun isContactVerified(context: android.content.Context, contactName: String): Boolean {
+        val myHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+        val session = com.example.services.messaging.JapXSessionManager.getOrCreateSession(context, myHandle, contactName)
+        return session.isVerified
+    }
+
+    fun setContactVerified(context: android.content.Context, contactName: String, verified: Boolean) {
+        val myHandle = com.example.core.data.SocialProfileRepository.profileState.value.handle
+        val convId = com.example.services.messaging.JapXSessionManager.getConversationId(myHandle, contactName)
+        com.example.services.messaging.JapXSessionManager.setContactVerified(context, convId, verified)
     }
 }
 
