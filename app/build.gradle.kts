@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.japx.rxtz"
     minSdk = 28
     targetSdk = 36
-    versionCode = 6
-    versionName = "6.0"
+    versionCode = 8
+    versionName = "8.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val defaultApiBaseUrl = "https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx"
@@ -37,6 +37,16 @@ android {
     buildConfigField("String", "TURNKEY_ORGANIZATION_ID", "\"6dd9f69d-a22e-47cc-b521-a80456520b08\"")
     buildConfigField("String", "DEFAULT_TURNKEY_AUTH_PROXY_CONFIG_ID", "\"01a24191-c80b-7ba5-b04c-f7ed52f00098\"")
     buildConfigField("String", "DEFAULT_TURNKEY_RP_ID", "\"aistudio.japx.app\"")
+    val defaultDaoSolanaTreasury = "7AyX49YBLEBT8YQ4YgpfrzcXyUCaevwSnYEvDTUjhzCK"
+    val defaultDaoEthereumTreasury = "0x3c69d9f4E22d4C2D51817075C12229fbFE7B78f8"
+    val configuredDaoSolanaTreasury = ((project.findProperty("DAO_TREASURY_SOLANA") as? String)
+      ?: System.getenv("DAO_TREASURY_SOLANA")
+      ?: defaultDaoSolanaTreasury).trim()
+    val configuredDaoEthereumTreasury = ((project.findProperty("DAO_TREASURY_ETHEREUM") as? String)
+      ?: System.getenv("DAO_TREASURY_ETHEREUM")
+      ?: defaultDaoEthereumTreasury).trim()
+    buildConfigField("String", "DAO_TREASURY_SOLANA", "\"$configuredDaoSolanaTreasury\"")
+    buildConfigField("String", "DAO_TREASURY_ETHEREUM", "\"$configuredDaoEthereumTreasury\"")
   }
 
   signingConfigs {

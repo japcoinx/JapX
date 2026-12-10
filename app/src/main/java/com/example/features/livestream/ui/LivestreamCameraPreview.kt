@@ -8,8 +8,6 @@ import android.graphics.ImageFormat
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CameraMetadata
-import android.hardware.camera2.CaptureRequest
 import android.hardware.display.DisplayManager
 import android.media.MediaCodec
 import android.media.MediaRecorder
@@ -23,7 +21,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.camera.camera2.interop.Camera2CameraInfo
-import androidx.camera.camera2.interop.Camera2Interop
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -136,6 +133,8 @@ fun LivestreamCameraPreview(
     var permissionDenied by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var useFrontCamera by remember { mutableStateOf(true) }
+    var canSwitchCamera by remember { mutableStateOf(true) }
+    var bindRetryCount by remember { mutableStateOf(0) }
     var torchEnabled by remember { mutableStateOf(false) }
     var hasFlashUnit by remember { mutableStateOf(false) }
     var isTextureReady by remember { mutableStateOf(false) }
@@ -199,7 +198,7 @@ fun LivestreamCameraPreview(
     }
 
     DisposableEffect(context) {
-        recordingManager.updateSharpness(StudioSharpnessMode.CRISP)
+        recordingManager.updateSharpness(StudioSharpnessMode.STANDARD)
         recordingManager.updateMirrorFrontRecording(false)
         recordingManager.setFirstFrameCallback {
             mainExecutor.execute {
@@ -230,7 +229,7 @@ fun LivestreamCameraPreview(
         }
     }
 
-    DisposableEffect(hasPermissions, isTextureReady, useFrontCamera, lifecycleOwner) {
+    DisposableEffect(hasPermissions, isTextureReady, useFrontCamera, bindRetryCount, lifecycleOwner) {
         if (!hasPermissions || !isTextureReady) {
             isCameraBound = false
             onCameraReady(false)
@@ -243,18 +242,37 @@ fun LivestreamCameraPreview(
                 if (!active) return@addListener
                 try {
                     val provider = future.get()
+                    if (!active) return@addListener
                     cameraProvider = provider
 
-                    val preferredSelector = if (useFrontCamera) {
+                    val availableInfos = provider.availableCameraInfos
+                    val hasFront = runCatching { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }
+                        .getOrDefault(false) || availableInfos.any { it.lensFacing == CameraSelector.LENS_FACING_FRONT }
+                    val hasBack = runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }
+                        .getOrDefault(false) || availableInfos.any { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+                    canSwitchCamera = hasFront && hasBack
+
+                    val desiredFacing = if (useFrontCamera) {
+                        CameraSelector.LENS_FACING_FRONT
+                    } else {
+                        CameraSelector.LENS_FACING_BACK
+                    }
+                    val preferredDefault = if (useFrontCamera) {
                         CameraSelector.DEFAULT_FRONT_CAMERA
                     } else {
                         CameraSelector.DEFAULT_BACK_CAMERA
                     }
                     val actualFront: Boolean
                     val selector = when {
-                        runCatching { provider.hasCamera(preferredSelector) }.getOrDefault(false) -> {
+                        runCatching { provider.hasCamera(preferredDefault) }.getOrDefault(false) -> {
                             actualFront = useFrontCamera
-                            preferredSelector
+                            preferredDefault
+                        }
+                        availableInfos.any { it.lensFacing == desiredFacing } -> {
+                            actualFront = useFrontCamera
+                            CameraSelector.Builder()
+                                .requireLensFacing(desiredFacing)
+                                .build()
                         }
                         runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false) -> {
                             actualFront = false
@@ -311,92 +329,9 @@ fun LivestreamCameraPreview(
                     } else {
                         displayRotation
                     }
-                    val previewBuilder = Preview.Builder()
-                        .setResolutionSelector(resolutionSelector)
-                        .setTargetRotation(targetRotation)
-
-                    val isEmulator = isEmulatorDevice()
-                    val stabSupported = !isEmulator && (targetInfo?.let {
-                        runCatching { Preview.getPreviewCapabilities(it).isStabilizationSupported }.getOrDefault(false)
-                    } ?: false)
-                    if (stabSupported) {
-                        previewBuilder.setPreviewStabilizationEnabled(true)
-                    }
-
-                    runCatching {
-                        val extender = Camera2Interop.Extender(previewBuilder)
-                        extender.setCaptureRequestOption(
-                            CaptureRequest.CONTROL_CAPTURE_INTENT,
-                            CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
-                        )
-                        val afModes = chars?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: IntArray(0)
-                        when {
-                            CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO in afModes ->
-                                extender.setCaptureRequestOption(
-                                    CaptureRequest.CONTROL_AF_MODE,
-                                    CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
-                                )
-                            CameraMetadata.CONTROL_AF_MODE_AUTO in afModes ->
-                                extender.setCaptureRequestOption(
-                                    CaptureRequest.CONTROL_AF_MODE,
-                                    CaptureRequest.CONTROL_AF_MODE_AUTO
-                                )
-                        }
-                        extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                        extender.setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
-                        val antibanding = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_ANTIBANDING_MODES) ?: IntArray(0)
-                        if (CameraMetadata.CONTROL_AE_ANTIBANDING_MODE_AUTO in antibanding) {
-                            extender.setCaptureRequestOption(
-                                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE,
-                                CaptureRequest.CONTROL_AE_ANTIBANDING_MODE_AUTO
-                            )
-                        }
-                        val edgeModes = chars?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: IntArray(0)
-                        when {
-                            CameraMetadata.EDGE_MODE_FAST in edgeModes ->
-                                extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_FAST)
-                            CameraMetadata.EDGE_MODE_HIGH_QUALITY in edgeModes ->
-                                extender.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CaptureRequest.EDGE_MODE_HIGH_QUALITY)
-                        }
-                        val nrModes = chars?.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
-                            ?: IntArray(0)
-                        when {
-                            CameraMetadata.NOISE_REDUCTION_MODE_FAST in nrModes ->
-                                extender.setCaptureRequestOption(
-                                    CaptureRequest.NOISE_REDUCTION_MODE,
-                                    CaptureRequest.NOISE_REDUCTION_MODE_FAST
-                                )
-                            CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY in nrModes ->
-                                extender.setCaptureRequestOption(
-                                    CaptureRequest.NOISE_REDUCTION_MODE,
-                                    CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
-                                )
-                        }
-                        if (!isEmulator && !stabSupported) {
-                            val videoStab = chars?.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
-                                ?: IntArray(0)
-                            if (CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON in videoStab) {
-                                extender.setCaptureRequestOption(
-                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
-                                    CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
-                                )
-                            }
-                        }
-                        val bestFps = CameraShootingSettings.selectBestVideoFpsRange(
-                            chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
-                        )
-                        if (bestFps != null) {
-                            extender.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, bestFps)
-                        }
-                    }
-
-                    val initialSensorRot = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-                    val displayDeg = when (targetRotation) {
-                        Surface.ROTATION_90 -> 90
-                        Surface.ROTATION_180 -> 180
-                        Surface.ROTATION_270 -> 270
-                        else -> 0
-                    }
+                    val displayDeg = CameraShootingSettings.surfaceRotationToDegrees(targetRotation)
+                    val initialSensorRot = chars?.get(CameraCharacteristics.SENSOR_ORIENTATION)
+                        ?: if (actualFront) 270 else 90
                     val initialRelativeRot = if (actualFront) {
                         (initialSensorRot + displayDeg) % 360
                     } else {
@@ -404,38 +339,64 @@ fun LivestreamCameraPreview(
                     }
                     recordingManager.updateTransformInfo(
                         rotationDegrees = initialRelativeRot,
-                        frontMirror = actualFront
+                        frontMirror = actualFront,
+                        displayDegrees = displayDeg
                     )
 
-                    val preview = previewBuilder.build()
-                    preview.setSurfaceProvider(surfaceExecutor) { request ->
-                        val res = request.resolution
-                        request.setTransformationInfoListener(surfaceExecutor) { info ->
-                            recordingManager.updateTransformInfo(
-                                rotationDegrees = info.rotationDegrees,
-                                frontMirror = actualFront
-                            )
-                        }
-                        val inputSurface = recordingManager.createCameraInputSurface(res.width, res.height)
-                        if (inputSurface != null) {
-                            activeInputSurface = inputSurface
-                            request.provideSurface(inputSurface, surfaceExecutor) {
-                                if (activeInputSurface === inputSurface) {
-                                    activeInputSurface = null
-                                }
-                                recordingManager.releaseCameraStream()
+                    fun attachSurfaceProvider(targetPreview: Preview) {
+                        targetPreview.setSurfaceProvider(surfaceExecutor) { request ->
+                            val res = request.resolution
+                            request.setTransformationInfoListener(surfaceExecutor) { info ->
+                                val rotNow = CameraShootingSettings.surfaceRotationToDegrees(
+                                    targetPreview.targetRotation
+                                )
+                                recordingManager.updateTransformInfo(
+                                    rotationDegrees = info.rotationDegrees,
+                                    frontMirror = actualFront,
+                                    displayDegrees = rotNow
+                                )
                             }
-                        } else {
-                            request.willNotProvideSurface()
+                            val inputSurface = recordingManager.createCameraInputSurface(res.width, res.height)
+                            if (inputSurface != null) {
+                                activeInputSurface = inputSurface
+                                request.provideSurface(inputSurface, surfaceExecutor) {
+                                    if (activeInputSurface === inputSurface) {
+                                        activeInputSurface = null
+                                    }
+                                    recordingManager.releaseCameraStream(inputSurface)
+                                }
+                            } else {
+                                request.willNotProvideSurface()
+                            }
                         }
                     }
 
+                    runCatching { boundPreview?.setSurfaceProvider(null) }
                     provider.unbindAll()
-                    val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview)
-                    boundPreview = preview
+
+                    val primaryPreview = Preview.Builder()
+                        .setResolutionSelector(resolutionSelector)
+                        .setTargetRotation(targetRotation)
+                        .build()
+                    attachSurfaceProvider(primaryPreview)
+
+                    val (boundOkPreview, camera) = try {
+                        primaryPreview to provider.bindToLifecycle(lifecycleOwner, selector, primaryPreview)
+                    } catch (_: Exception) {
+                        runCatching { primaryPreview.setSurfaceProvider(null) }
+                        provider.unbindAll()
+                        val fallbackPreview = Preview.Builder()
+                            .setTargetRotation(targetRotation)
+                            .build()
+                        attachSurfaceProvider(fallbackPreview)
+                        fallbackPreview to provider.bindToLifecycle(lifecycleOwner, selector, fallbackPreview)
+                    }
+
+                    boundPreview = boundOkPreview
                     boundCamera = camera
 
-                    val boundRes = preview.resolutionInfo?.resolution
+                    val isEmulator = isEmulatorDevice()
+                    val boundRes = boundOkPreview.resolutionInfo?.resolution
                     val shortSide = boundRes?.let { minOf(it.width, it.height) } ?: preset.shortSide
                     val useFit = isEmulator && shortSide < 720
                     recordingManager.updateFraming(useFit)
@@ -454,9 +415,11 @@ fun LivestreamCameraPreview(
             onDispose {
                 active = false
                 isCameraBound = false
+                val releasingSurface = activeInputSurface
+                activeInputSurface = null
                 runCatching { boundPreview?.setSurfaceProvider(null) }
                 runCatching { cameraProvider?.unbindAll() }
-                recordingManager.releaseCameraStream()
+                recordingManager.releaseCameraStream(releasingSurface)
                 boundPreview = null
                 boundCamera = null
                 onCameraReady(false)
@@ -577,38 +540,52 @@ fun LivestreamCameraPreview(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = { if (!isLive && !isRecordingActive) useFrontCamera = !useFrontCamera },
-                        enabled = !isLive && !isRecordingActive,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Slate950.copy(alpha = 0.65f))
-                            .testTag("livestream_flip_camera_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Cameraswitch,
-                            contentDescription = if (useFrontCamera) "Switch to rear camera" else "Switch to front camera",
-                            tint = if (isLive || isRecordingActive) Slate300.copy(alpha = 0.4f) else Slate50
-                        )
+                    if (canSwitchCamera) {
+                        IconButton(
+                            onClick = { if (!isLive && !isRecordingActive) useFrontCamera = !useFrontCamera },
+                            enabled = !isLive && !isRecordingActive,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(Slate950.copy(alpha = 0.65f))
+                                .testTag("livestream_flip_camera_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Cameraswitch,
+                                contentDescription = if (useFrontCamera) "Switch to rear camera" else "Switch to front camera",
+                                tint = if (isLive || isRecordingActive) Slate300.copy(alpha = 0.4f) else Slate50
+                            )
+                        }
                     }
                 }
             }
 
             if (cameraError != null) {
-                Box(
+                Row(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(16.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Slate900.copy(alpha = 0.9f))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                        .background(Slate900.copy(alpha = 0.92f))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = cameraError ?: "Camera error",
                         color = Rose500,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    Button(
+                        onClick = { bindRetryCount += 1 },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Gold500,
+                            contentColor = Slate950
+                        )
+                    ) {
+                        Text("Retry", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         } else {

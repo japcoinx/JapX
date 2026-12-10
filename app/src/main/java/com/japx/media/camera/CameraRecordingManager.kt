@@ -69,13 +69,13 @@ class CameraRecordingManager {
     private var glThread: HandlerThread? = null
     private var glHandler: Handler? = null
 
-    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
-    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var eglDisplay: EGLDisplay? = null
+    private var eglContext: EGLContext? = null
     private var eglConfig: EGLConfig? = null
-    private var dummyPbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var dummyPbufferSurface: EGLSurface? = null
     @Volatile private var supportsPresentationTime = false
 
-    private var previewEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var previewEglSurface: EGLSurface? = null
     private var previewSurface: Surface? = null
     @Volatile private var previewWidth = 0
     @Volatile private var previewHeight = 0
@@ -86,12 +86,13 @@ class CameraRecordingManager {
     @Volatile private var streamWidth = 1280
     @Volatile private var streamHeight = 720
     @Volatile private var sensorRotationDegrees = 90
+    @Volatile private var displayRotationDegrees = 0
     @Volatile private var isFrontMirror = false
     @Volatile private var mirrorFrontRecording = false
     @Volatile private var useFitFraming = false
     @Volatile private var activeFilterMode = StudioFilterPreset.NATURAL.filterMode
     @Volatile private var activeFilterIntensity = 1.0f
-    @Volatile private var activeSharpnessAmount = StudioSharpnessMode.CRISP.amount
+    @Volatile private var activeSharpnessAmount = StudioSharpnessMode.STANDARD.amount
     @Volatile private var isAudioMuted = false
 
     private var shaderProgram = 0
@@ -146,8 +147,13 @@ class CameraRecordingManager {
         isAudioMuted = muted
     }
 
-    fun updateTransformInfo(rotationDegrees: Int, frontMirror: Boolean) {
+    fun updateTransformInfo(
+        rotationDegrees: Int,
+        frontMirror: Boolean,
+        displayDegrees: Int = displayRotationDegrees
+    ) {
         sensorRotationDegrees = ((rotationDegrees % 360) + 360) % 360
+        displayRotationDegrees = ((displayDegrees % 360) + 360) % 360
         isFrontMirror = frontMirror
     }
 
@@ -164,7 +170,8 @@ class CameraRecordingManager {
                 releasePreviewSurfaceLocked()
                 if (surfaceTexture != null && width > 0 && height > 0) {
                     initEglIfNeededLocked()
-                    if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    val display = eglDisplay
+                    if (display != null && display != EGL14.EGL_NO_DISPLAY) {
                         previewWidth = width
                         previewHeight = height
                         val surf = runCatching { Surface(surfaceTexture) }.getOrNull()
@@ -173,14 +180,14 @@ class CameraRecordingManager {
                             if (cfg != null) {
                                 val eglSurf = runCatching {
                                     EGL14.eglCreateWindowSurface(
-                                        eglDisplay,
+                                        display,
                                         cfg,
                                         surf,
                                         intArrayOf(EGL14.EGL_NONE),
                                         0
                                     )
-                                }.getOrElse { EGL14.EGL_NO_SURFACE }
-                                if (eglSurf != EGL14.EGL_NO_SURFACE) {
+                                }.getOrNull()
+                                if (eglSurf != null && eglSurf != EGL14.EGL_NO_SURFACE) {
                                     previewSurface = surf
                                     previewEglSurface = eglSurf
                                 } else {
@@ -230,7 +237,7 @@ class CameraRecordingManager {
                 notifiedFirstFrame = false
                 releaseCameraInputLocked()
 
-                if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                if (eglDisplay != null && eglDisplay != EGL14.EGL_NO_DISPLAY) {
                     makeCurrentPbufferLocked()
                     ensureProgramLocked()
                     oesTextureId = createOesTexture()
@@ -279,7 +286,8 @@ class CameraRecordingManager {
             synchronized(glLock) {
                 initEglIfNeededLocked()
                 val recCfg = eglConfig
-                if (recCfg == null || eglDisplay == EGL14.EGL_NO_DISPLAY) {
+                val display = eglDisplay
+                if (recCfg == null || display == null || display == EGL14.EGL_NO_DISPLAY) {
                     latch.countDown()
                     return@post
                 }
@@ -290,7 +298,7 @@ class CameraRecordingManager {
                     targetBitrate = effectiveBitrate,
                     recordAudio = recordAudio,
                     maxDurationMs = maxDurationMs,
-                    eglDisplay = eglDisplay,
+                    eglDisplay = display,
                     eglConfig = recCfg,
                     onDurationMs = onDurationMs,
                     onMaxDurationReached = onMaxDurationReached,
@@ -341,12 +349,14 @@ class CameraRecordingManager {
         session.cancel()
     }
 
-    fun releaseCameraStream() {
+    fun releaseCameraStream(expectedSurface: Surface? = null) {
         val handler = glHandler ?: return
         val latch = CountDownLatch(1)
         handler.post {
             synchronized(glLock) {
-                releaseCameraInputLocked()
+                if (expectedSurface == null || cameraInputSurface === expectedSurface) {
+                    releaseCameraInputLocked()
+                }
             }
             latch.countDown()
         }
@@ -367,27 +377,30 @@ class CameraRecordingManager {
                         GLES20.glDeleteProgram(shaderProgram)
                         shaderProgram = 0
                     }
-                    if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                    val display = eglDisplay
+                    if (display != null && display != EGL14.EGL_NO_DISPLAY) {
                         EGL14.eglMakeCurrent(
-                            eglDisplay,
+                            display,
                             EGL14.EGL_NO_SURFACE,
                             EGL14.EGL_NO_SURFACE,
                             EGL14.EGL_NO_CONTEXT
                         )
-                        if (dummyPbufferSurface != EGL14.EGL_NO_SURFACE) {
-                            EGL14.eglDestroySurface(eglDisplay, dummyPbufferSurface)
-                            dummyPbufferSurface = EGL14.EGL_NO_SURFACE
+                        val pbuf = dummyPbufferSurface
+                        if (pbuf != null && pbuf != EGL14.EGL_NO_SURFACE) {
+                            EGL14.eglDestroySurface(display, pbuf)
+                            dummyPbufferSurface = null
                         }
-                        if (eglContext != EGL14.EGL_NO_CONTEXT) {
-                            EGL14.eglDestroyContext(eglDisplay, eglContext)
-                            eglContext = EGL14.EGL_NO_CONTEXT
+                        val ctx = eglContext
+                        if (ctx != null && ctx != EGL14.EGL_NO_CONTEXT) {
+                            EGL14.eglDestroyContext(display, ctx)
+                            eglContext = null
                         }
                         eglConfig = null
                         supportsPresentationTime = false
                         // Never call eglTerminate(EGL_DEFAULT_DISPLAY): it is shared process-wide
                         // with HWUI RenderThread, Compose, and Media3/ExoPlayer.
                         EGL14.eglReleaseThread()
-                        eglDisplay = EGL14.EGL_NO_DISPLAY
+                        eglDisplay = null
                     }
                 }
                 latch.countDown()
@@ -401,7 +414,9 @@ class CameraRecordingManager {
 
     private fun renderAvailableFrame(texture: SurfaceTexture) {
         synchronized(glLock) {
-            if (eglDisplay == EGL14.EGL_NO_DISPLAY || cameraSurfaceTexture !== texture) return
+            val display = eglDisplay
+            val ctx = eglContext
+            if (display == null || display == EGL14.EGL_NO_DISPLAY || ctx == null || cameraSurfaceTexture !== texture) return
             makeCurrentPbufferLocked()
             runCatching { texture.updateTexImage() }.onFailure { return }
             texture.getTransformMatrix(stMatrix)
@@ -411,23 +426,24 @@ class CameraRecordingManager {
                 onFirstFrameRendered?.invoke()
             }
 
-            if (previewEglSurface != EGL14.EGL_NO_SURFACE && previewWidth > 0 && previewHeight > 0) {
-                if (EGL14.eglMakeCurrent(eglDisplay, previewEglSurface, previewEglSurface, eglContext)) {
+            val prevEglSurf = previewEglSurface
+            if (prevEglSurf != null && prevEglSurf != EGL14.EGL_NO_SURFACE && previewWidth > 0 && previewHeight > 0) {
+                if (EGL14.eglMakeCurrent(display, prevEglSurf, prevEglSurf, ctx)) {
                     drawFrameToViewport(
                         targetWidth = previewWidth,
                         targetHeight = previewHeight,
                         fitCenter = useFitFraming,
                         mirrorHorizontal = isFrontMirror
                     )
-                    EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)
+                    EGL14.eglSwapBuffers(display, prevEglSurf)
                 }
             }
 
             val session = activeSession.get()
             if (session != null && session.isRecordingActive()) {
                 val encEglSurf = session.encoderEglSurface
-                if (encEglSurf != EGL14.EGL_NO_SURFACE &&
-                    EGL14.eglMakeCurrent(eglDisplay, encEglSurf, encEglSurf, eglContext)
+                if (encEglSurf != null && encEglSurf != EGL14.EGL_NO_SURFACE &&
+                    EGL14.eglMakeCurrent(display, encEglSurf, encEglSurf, ctx)
                 ) {
                     val frameNs = session.computeNextFrameTimeNs()
                     drawFrameToViewport(
@@ -437,9 +453,9 @@ class CameraRecordingManager {
                         mirrorHorizontal = isFrontMirror && mirrorFrontRecording
                     )
                     if (supportsPresentationTime) {
-                        EGLExt.eglPresentationTimeANDROID(eglDisplay, encEglSurf, frameNs)
+                        EGLExt.eglPresentationTimeANDROID(display, encEglSurf, frameNs)
                     }
-                    EGL14.eglSwapBuffers(eglDisplay, encEglSurf)
+                    EGL14.eglSwapBuffers(display, encEglSurf)
                     session.drainAndReport(frameNs)
                 }
             }
@@ -469,11 +485,14 @@ class CameraRecordingManager {
         val localTexMatrix = FloatArray(16)
         System.arraycopy(stMatrix, 0, localTexMatrix, 0, 16)
 
-        // CameraX SurfaceTexture transform already handles buffer orientation and cropping.
-        // Apply rotation in texture coordinate space or mvpMatrix depending on sensor rotation.
-        if (sensorRotationDegrees != 0) {
+        val textureRotation = CameraShootingSettings.computeTextureRotationDegrees(
+            sensorRotationDegrees = sensorRotationDegrees,
+            displayRotationDegrees = displayRotationDegrees,
+            stMatrix = stMatrix
+        )
+        if (textureRotation != 0) {
             Matrix.translateM(localTexMatrix, 0, 0.5f, 0.5f, 0f)
-            Matrix.rotateM(localTexMatrix, 0, sensorRotationDegrees.toFloat(), 0f, 0f, 1f)
+            Matrix.rotateM(localTexMatrix, 0, textureRotation.toFloat(), 0f, 0f, 1f)
             Matrix.translateM(localTexMatrix, 0, -0.5f, -0.5f, 0f)
         }
 
@@ -519,8 +538,9 @@ class CameraRecordingManager {
     }
 
     private fun initEglIfNeededLocked() {
-        if (eglDisplay != EGL14.EGL_NO_DISPLAY) return
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val currentDisplay = eglDisplay
+        if (currentDisplay != null && currentDisplay != EGL14.EGL_NO_DISPLAY) return
+        val display = runCatching { EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY) }.getOrNull() ?: return
         if (display == EGL14.EGL_NO_DISPLAY) return
         val version = IntArray(2)
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) return
@@ -586,7 +606,7 @@ class CameraRecordingManager {
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
             0
         )
-        if (ctx == EGL14.EGL_NO_CONTEXT) {
+        if (ctx == null || ctx == EGL14.EGL_NO_CONTEXT) {
             while (EGL14.eglGetError() != EGL14.EGL_SUCCESS) { }
             return
         }
@@ -598,7 +618,7 @@ class CameraRecordingManager {
                 intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE),
                 0
             )
-        }.getOrElse { EGL14.EGL_NO_SURFACE }
+        }.getOrNull()
         while (EGL14.eglGetError() != EGL14.EGL_SUCCESS) { }
         eglDisplay = display
         eglConfig = unifiedCfg
@@ -617,8 +637,11 @@ class CameraRecordingManager {
     }
 
     private fun makeCurrentPbufferLocked() {
-        if (eglDisplay != EGL14.EGL_NO_DISPLAY && dummyPbufferSurface != EGL14.EGL_NO_SURFACE) {
-            EGL14.eglMakeCurrent(eglDisplay, dummyPbufferSurface, dummyPbufferSurface, eglContext)
+        val display = eglDisplay
+        val pbuf = dummyPbufferSurface
+        val ctx = eglContext
+        if (display != null && display != EGL14.EGL_NO_DISPLAY && pbuf != null && pbuf != EGL14.EGL_NO_SURFACE && ctx != null) {
+            EGL14.eglMakeCurrent(display, pbuf, pbuf, ctx)
         }
     }
 
@@ -670,7 +693,8 @@ class CameraRecordingManager {
         runCatching { cameraSurfaceTexture?.release() }
         cameraSurfaceTexture = null
         if (oesTextureId != 0) {
-            if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
+            val display = eglDisplay
+            if (display != null && display != EGL14.EGL_NO_DISPLAY) {
                 makeCurrentPbufferLocked()
                 GLES20.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
             }
@@ -679,20 +703,23 @@ class CameraRecordingManager {
     }
 
     private fun releasePreviewSurfaceLocked() {
-        if (previewEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) {
-            if (dummyPbufferSurface != EGL14.EGL_NO_SURFACE) {
+        val prevSurf = previewEglSurface
+        val display = eglDisplay
+        if (prevSurf != null && prevSurf != EGL14.EGL_NO_SURFACE && display != null && display != EGL14.EGL_NO_DISPLAY) {
+            val pbuf = dummyPbufferSurface
+            if (pbuf != null && pbuf != EGL14.EGL_NO_SURFACE) {
                 makeCurrentPbufferLocked()
             } else {
                 EGL14.eglMakeCurrent(
-                    eglDisplay,
+                    display,
                     EGL14.EGL_NO_SURFACE,
                     EGL14.EGL_NO_SURFACE,
                     EGL14.EGL_NO_CONTEXT
                 )
             }
-            EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
+            EGL14.eglDestroySurface(display, prevSurf)
         }
-        previewEglSurface = EGL14.EGL_NO_SURFACE
+        previewEglSurface = null
         runCatching { previewSurface?.release() }
         previewSurface = null
     }
@@ -721,7 +748,7 @@ class CameraRecordingManager {
 
         private var videoCodec: MediaCodec? = null
         private var codecInputSurface: Surface? = null
-        var encoderEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+        var encoderEglSurface: EGLSurface? = null
             private set
 
         private var audioCodec: MediaCodec? = null
@@ -884,9 +911,10 @@ class CameraRecordingManager {
         }
 
         fun detachEncoderEglSurface() {
-            if (encoderEglSurface != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) {
-                runCatching { EGL14.eglDestroySurface(eglDisplay, encoderEglSurface) }
-                encoderEglSurface = EGL14.EGL_NO_SURFACE
+            val surf = encoderEglSurface
+            if (surf != null && surf != EGL14.EGL_NO_SURFACE && eglDisplay != EGL14.EGL_NO_DISPLAY) {
+                runCatching { EGL14.eglDestroySurface(eglDisplay, surf) }
+                encoderEglSurface = null
             }
         }
 

@@ -3,4 +3,8 @@
     <string name="asset_statements" translatable="false">
         [{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://japx.app\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://www.japx.app\"}}, {\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://aistudio.japx.app\"}}]
     </string>
+    <string name="dao_title">DAO Governance</string>
+    <string name="dao_subtitle">Verify JAP ID &amp; JapX Wallet to authorize on-chain ecosystem votes</string>
+    <string name="dao_vote_for">Vote For</string>
+    <string name="dao_vote_against">Vote Against</string>
 </resources>

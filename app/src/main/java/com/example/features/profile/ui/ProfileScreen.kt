@@ -532,28 +532,34 @@ fun ProfileScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    if (isJapIdConnected) {
+                    if (isJapIdConnected && profileState.japIdDomain.isNotBlank()) {
                         com.example.features.japid.ui.JapIdProfileComponent(
                             profile = com.example.features.japid.ui.JapIdProfile(
                                 avatarUrl = profilePicture,
-                                username = "${displayName.lowercase().replace(" ", "")}.jap",
+                                username = profileState.japIdDomain,
                                 isVerified = true,
-                                verificationType = "Verified $accountType",
-                                reputationScore = 942
+                                verificationType = profileState.japIdVerificationLevel,
+                                reputationScore = profileState.japIdReputationScore
                             ),
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .clickable { onNavigateToJapId() }
                         )
                     } else {
                         Button(
                             onClick = { onNavigateToJapId() },
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .height(48.dp)
+                                .testTag("profile_connect_japid_button"),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Gold600,
                                 contentColor = Slate50
                             ),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Connect or Buy .jap ID", fontWeight = FontWeight.Bold)
+                            Text("Connect or Claim .jap ID", fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -885,12 +891,39 @@ fun EditProfileDialog(
     }
     var expanded by remember { mutableStateOf(false) }
 
+    var isInitialized by remember { mutableStateOf(false) }
+    var autoSaveStatus by remember { mutableStateOf("Changes saved automatically") }
+
+    LaunchedEffect(name, bio, picture, accountType, bioLinks) {
+        if (!isInitialized) {
+            isInitialized = true
+            return@LaunchedEffect
+        }
+        autoSaveStatus = "Saving changes..."
+        kotlinx.coroutines.delay(600)
+        val cleanedLinks = com.example.core.data.SocialProfileRepository.sanitizeLinks(bioLinks)
+        com.example.core.data.SocialProfileRepository.saveProfile(
+            displayName = name,
+            bio = bio,
+            profilePicture = picture,
+            accountType = accountType,
+            bioLinks = cleanedLinks
+        )
+        autoSaveStatus = "Saved automatically"
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Slate900,
         titleContentColor = Slate100,
         textContentColor = Slate200,
-        title = { Text("Edit Profile") },
+        title = {
+            Column {
+                Text("Edit Profile")
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(autoSaveStatus, fontSize = 11.sp, color = Gold400, fontWeight = FontWeight.Normal)
+            }
+        },
         text = {
             val scrollState = rememberScrollState()
             Column(

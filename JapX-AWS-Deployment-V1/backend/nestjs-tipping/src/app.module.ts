@@ -17,6 +17,9 @@ import { MarketplaceNftService } from './marketplace/marketplace-nft.service';
 import { MarketplaceCheckoutService } from './marketplace/marketplace-checkout.service';
 import { MarketplaceAnalyticsService } from './marketplace/marketplace-analytics.service';
 import { MarketplaceController } from './marketplace/marketplace.controller';
+import { DaoRepository } from './dao/dao.repository';
+import { DaoService } from './dao/dao.service';
+import { DaoController } from './dao/dao.controller';
 
 @Module({
   controllers: [
@@ -24,6 +27,7 @@ import { MarketplaceController } from './marketplace/marketplace.controller';
     LiveTipController,
     PostTipController,
     MarketplaceController,
+    DaoController,
   ],
   providers: [
     JwtAuthGuard,
@@ -40,6 +44,8 @@ import { MarketplaceController } from './marketplace/marketplace.controller';
     MarketplaceNftService,
     MarketplaceCheckoutService,
     MarketplaceAnalyticsService,
+    DaoRepository,
+    DaoService,
   ],
 })
 export class AppModule {}

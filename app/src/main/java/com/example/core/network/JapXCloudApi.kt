@@ -759,6 +759,21 @@ interface JapXCloudApi {
 
     @GET("marketplace/creator/dashboard")
     suspend fun getMarketplaceCreatorDashboard(): Response<ApiResponse<MarketplaceCreatorDashboardDto>>
+
+    // DAO Governance & Ecosystem Cause Voting Endpoints
+    @GET("dao/causes")
+    suspend fun getDaoCauses(
+        @Query("category") category: String? = null
+    ): Response<ApiResponse<DaoCausesResponseDto>>
+
+    @POST("dao/causes/{causeId}/vote")
+    suspend fun castDaoVote(
+        @Path("causeId") causeId: String,
+        @Body body: CastDaoVoteRequest
+    ): Response<ApiResponse<DaoVoteReceiptDto>>
+
+    @GET("dao/votes/me")
+    suspend fun getMyDaoVotes(): Response<ApiResponse<DaoMyVotesResponseDto>>
 }
 
 @JsonClass(generateAdapter = false)
@@ -1271,3 +1286,79 @@ data class MarketplaceCreatorDashboardDto(
     val mySales: List<MarketplacePurchaseDto> = emptyList(),
     val myCollection: List<MarketplaceCollectionPurchaseItemDto> = emptyList()
 )
+
+@JsonClass(generateAdapter = false)
+data class DaoTreasuryConfigDto(
+    val solanaTreasuryAddress: String = "",
+    val ethereumTreasuryAddress: String = "",
+    val solanaJapMint: String = "",
+    val ethereumJapContract: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class DaoCauseDto(
+    val id: String = "",
+    val proposalCode: String = "",
+    val title: String = "",
+    val summary: String = "",
+    val category: String = "Creator Economy",
+    val proposerJapId: String = "",
+    val proposerDisplay: String = "",
+    val impactHighlights: List<String> = emptyList(),
+    val votingFeeJap: String = "1",
+    val votesFor: Int = 0,
+    val votesAgainst: Int = 0,
+    val quorumVotes: Int = 100,
+    val totalFeeCollectedRaw: String = "0",
+    val feeDecimals: Int = 9,
+    val status: String = "ACTIVE",
+    val deadlineLabel: String = "",
+    val closesAtEpochMs: Long = 0L
+)
+
+@JsonClass(generateAdapter = false)
+data class DaoCausesResponseDto(
+    val items: List<DaoCauseDto> = emptyList(),
+    val treasuryConfig: DaoTreasuryConfigDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CastDaoVoteRequest(
+    val choice: String,
+    val japIdDomain: String,
+    val voterWalletAddress: String,
+    val assetId: String,
+    val network: String,
+    val feeAmountRaw: String,
+    val feeDecimals: Int,
+    val transactionSignature: String,
+    val ballotMessage: String,
+    val ballotSignatureProof: String,
+    val idempotencyKey: String
+)
+
+@JsonClass(generateAdapter = false)
+data class DaoVoteReceiptDto(
+    val id: String = "",
+    val causeId: String = "",
+    val causeTitle: String = "",
+    val proposalCode: String = "",
+    val choice: String = "FOR",
+    val voterJapId: String = "",
+    val voterWalletAddress: String = "",
+    val assetId: String = "sol_jap",
+    val network: String = "Solana",
+    val feeAmountJap: String = "1",
+    val feeAmountRaw: String = "0",
+    val feeDecimals: Int = 9,
+    val transactionSignature: String = "",
+    val ballotSignatureProof: String = "",
+    val idempotencyKey: String = "",
+    val createdAtEpochMs: Long = 0L
+)
+
+@JsonClass(generateAdapter = false)
+data class DaoMyVotesResponseDto(
+    val items: List<DaoVoteReceiptDto> = emptyList()
+)
+

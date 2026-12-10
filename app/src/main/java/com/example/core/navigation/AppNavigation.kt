@@ -171,7 +171,11 @@ fun AppNavigation(
             )
         }
         composable(Destinations.DAO) {
-            com.example.features.dao.ui.DaoScreen()
+            com.example.features.dao.ui.DaoScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToWallet = { navController.navigate(Destinations.WALLET) },
+                onNavigateToJapId = { navController.navigate(Destinations.JAP_ID) }
+            )
         }
         composable(Destinations.JAPX_CONNECT) {
             com.example.features.connect.ui.JapXConnectScreen(
@@ -191,7 +195,10 @@ fun AppNavigation(
             )
         }
         composable(Destinations.JAP_ID) {
-            com.example.features.japid.ui.JapIdScreen(onBack = { navController.popBackStack() })
+            com.example.features.japid.ui.JapIdScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToWallet = { navController.navigate(Destinations.WALLET) }
+            )
         }
         composable(Destinations.LIVESTREAM) {
             com.example.features.livestream.ui.LivestreamScreen(

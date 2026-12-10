@@ -1548,19 +1548,17 @@ fun VibelyMusicDisc(
     avatarUrl: String,
     isSpinning: Boolean
 ) {
-    val rotation = remember { androidx.compose.animation.core.Animatable(0f) }
-
-    LaunchedEffect(isSpinning) {
-        if (isSpinning) {
-            while (true) {
-                val target = rotation.value + 360f
-                rotation.animateTo(
-                    targetValue = target,
-                    animationSpec = tween(durationMillis = 4200, easing = androidx.compose.animation.core.LinearEasing)
-                )
-            }
-        }
-    }
+    val infiniteTransition = rememberInfiniteTransition(label = "music_disc")
+    val rotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "disc_rotation"
+    )
+    val effectiveRotation = if (isSpinning) rotation else 0f
 
     Box(
         modifier = Modifier
@@ -1570,7 +1568,7 @@ fun VibelyMusicDisc(
             .border(2.dp, Color.White.copy(alpha = 0.35f), CircleShape)
             .padding(6.dp)
             .graphicsLayer {
-                rotationZ = rotation.value % 360f
+                rotationZ = effectiveRotation % 360f
             },
         contentAlignment = Alignment.Center
     ) {

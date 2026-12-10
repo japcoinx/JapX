@@ -1,8 +1,10 @@
 package com.example
 
+import android.view.Surface
 import com.japx.media.camera.CameraShootingSettings
 import com.japx.media.camera.StudioResolutionPreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +57,117 @@ class CameraShootingSettingsTest {
                 preset = StudioResolutionPreset.HD_720
             )
         )
+    }
+
+    @Test
+    fun hasBakedQuarterTurnRotationDetectsRotatedVsUnrotatedSurfaceTextureMatrices() {
+        val standardYFlipMatrix = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, -1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 1f, 0f, 1f
+        )
+        val rotated180Matrix = floatArrayOf(
+            -1f, 0f, 0f, 0f,
+            0f, 1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            1f, 0f, 0f, 1f
+        )
+        val baked90Matrix = floatArrayOf(
+            0f, 1f, 0f, 0f,
+            1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 0f, 0f, 1f
+        )
+        val baked270Matrix = floatArrayOf(
+            0f, -1f, 0f, 0f,
+            -1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            1f, 1f, 0f, 1f
+        )
+
+        assertFalse(CameraShootingSettings.hasBakedQuarterTurnRotation(standardYFlipMatrix))
+        assertFalse(CameraShootingSettings.hasBakedQuarterTurnRotation(rotated180Matrix))
+        assertTrue(CameraShootingSettings.hasBakedQuarterTurnRotation(baked90Matrix))
+        assertTrue(CameraShootingSettings.hasBakedQuarterTurnRotation(baked270Matrix))
+    }
+
+    @Test
+    fun computeTextureRotationDegreesPreventsDoubleRotationInPortraitAndLandscape() {
+        val unrotatedYFlip = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, -1f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            0f, 1f, 0f, 1f
+        )
+        val preRotatedSamsungFront = floatArrayOf(
+            0f, -1f, 0f, 0f,
+            -1f, 0f, 0f, 0f,
+            0f, 0f, 1f, 0f,
+            1f, 1f, 0f, 1f
+        )
+
+        // When stMatrix is unrotated, portrait front (270) and back (90) must apply full rotation
+        assertEquals(
+            270,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 270,
+                displayRotationDegrees = 0,
+                stMatrix = unrotatedYFlip
+            )
+        )
+        assertEquals(
+            90,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 90,
+                displayRotationDegrees = 0,
+                stMatrix = unrotatedYFlip
+            )
+        )
+
+        // When stMatrix already baked the quarter-turn rotation, portrait must NOT double-rotate
+        assertEquals(
+            0,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 270,
+                displayRotationDegrees = 0,
+                stMatrix = preRotatedSamsungFront
+            )
+        )
+        assertEquals(
+            0,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 90,
+                displayRotationDegrees = 0,
+                stMatrix = preRotatedSamsungFront
+            )
+        )
+
+        // Landscape rotation compensates display rotation relative to pre-rotated portrait stMatrix
+        assertEquals(
+            270,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 0,
+                displayRotationDegrees = 90,
+                stMatrix = preRotatedSamsungFront
+            )
+        )
+        assertEquals(
+            90,
+            CameraShootingSettings.computeTextureRotationDegrees(
+                sensorRotationDegrees = 180,
+                displayRotationDegrees = 270,
+                stMatrix = preRotatedSamsungFront
+            )
+        )
+    }
+
+    @Test
+    fun surfaceRotationToDegreesMapsAllAndroidSurfaceRotations() {
+        assertEquals(0, CameraShootingSettings.surfaceRotationToDegrees(Surface.ROTATION_0))
+        assertEquals(90, CameraShootingSettings.surfaceRotationToDegrees(Surface.ROTATION_90))
+        assertEquals(180, CameraShootingSettings.surfaceRotationToDegrees(Surface.ROTATION_180))
+        assertEquals(270, CameraShootingSettings.surfaceRotationToDegrees(Surface.ROTATION_270))
     }
 
     @Test

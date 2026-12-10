@@ -43,13 +43,21 @@ interface ChatDao {
 }
 
 @Database(
-    entities = [ChatSessionEntity::class, MessageEntity::class, VideoEntity::class, VideoCommentEntity::class],
-    version = 7,
+    entities = [
+        ChatSessionEntity::class,
+        MessageEntity::class,
+        VideoEntity::class,
+        VideoCommentEntity::class,
+        DaoCauseEntity::class,
+        DaoVoteEntity::class
+    ],
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun videoDao(): VideoDao
+    abstract fun daoGovernanceDao(): DaoGovernanceDao
 
     companion object {
         val MIGRATION_5_6 = object : Migration(5, 6) {
@@ -66,6 +74,62 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `dao_causes` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`proposalCode` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`summary` TEXT NOT NULL, " +
+                        "`category` TEXT NOT NULL, " +
+                        "`proposerJapId` TEXT NOT NULL, " +
+                        "`proposerDisplay` TEXT NOT NULL, " +
+                        "`impactHighlightsJson` TEXT NOT NULL, " +
+                        "`votingFeeJap` TEXT NOT NULL, " +
+                        "`votesFor` INTEGER NOT NULL, " +
+                        "`votesAgainst` INTEGER NOT NULL, " +
+                        "`quorumVotes` INTEGER NOT NULL, " +
+                        "`totalFeeCollectedRaw` TEXT NOT NULL, " +
+                        "`feeDecimals` INTEGER NOT NULL, " +
+                        "`status` TEXT NOT NULL, " +
+                        "`deadlineLabel` TEXT NOT NULL, " +
+                        "`closesAtEpochMs` INTEGER NOT NULL, " +
+                        "`updatedAtEpochMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `dao_votes` (" +
+                        "`id` TEXT NOT NULL, " +
+                        "`causeId` TEXT NOT NULL, " +
+                        "`causeTitle` TEXT NOT NULL, " +
+                        "`proposalCode` TEXT NOT NULL, " +
+                        "`choice` TEXT NOT NULL, " +
+                        "`voterJapId` TEXT NOT NULL, " +
+                        "`voterWalletAddress` TEXT NOT NULL, " +
+                        "`assetId` TEXT NOT NULL, " +
+                        "`networkName` TEXT NOT NULL, " +
+                        "`feeAmountJap` TEXT NOT NULL, " +
+                        "`feeAmountRaw` TEXT NOT NULL, " +
+                        "`feeDecimals` INTEGER NOT NULL, " +
+                        "`transactionSignature` TEXT NOT NULL, " +
+                        "`ballotSignatureProof` TEXT NOT NULL, " +
+                        "`idempotencyKey` TEXT NOT NULL, " +
+                        "`backendSyncStatus` TEXT NOT NULL, " +
+                        "`createdAtEpochMs` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_dao_votes_causeId_voterJapId` " +
+                        "ON `dao_votes` (`causeId`, `voterJapId`)"
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_dao_votes_transactionSignature` " +
+                        "ON `dao_votes` (`transactionSignature`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -76,7 +140,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "chat_database"
                 )
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigration(true)
                 .build()
                 INSTANCE = instance

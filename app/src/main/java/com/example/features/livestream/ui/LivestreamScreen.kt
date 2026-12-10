@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -285,16 +286,18 @@ fun LivestreamScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Real CameraX live viewfinder before going live (TikTok-style upright 9:16 portrait)
-                Box(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 24.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    val targetWidth = (maxHeight * (9f / 16f)).coerceAtMost(maxWidth)
+                    val targetHeight = (targetWidth * (16f / 9f)).coerceAtMost(maxHeight)
                     sharedCameraPreview(
                         Modifier
-                            .fillMaxSize()
+                            .size(width = targetWidth, height = targetHeight)
                             .clip(RoundedCornerShape(20.dp)),
                         false,
                         isMuted

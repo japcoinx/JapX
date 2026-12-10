@@ -30,7 +30,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,11 +47,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Close
@@ -104,10 +101,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.core.ai.CameraHardwareGeminiViewModel
-import com.example.core.ai.GeminiCameraUiState
 import com.example.core.data.VideoStorageHelper
-import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Gold500
 import com.example.ui.theme.Slate200
@@ -138,8 +132,7 @@ fun CameraPreview(
     onVideoRecorded: (Uri) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    cameraController: JapXCameraController = viewModel(),
-    cameraGeminiViewModel: CameraHardwareGeminiViewModel = viewModel()
+    cameraController: JapXCameraController = viewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -147,12 +140,10 @@ fun CameraPreview(
 
     val permState = CameraPermissionManager.rememberPermissionState(autoRequestOnLaunch = true)
     val camState by cameraController.uiState.collectAsStateWithLifecycle()
-    val geminiUiState by cameraGeminiViewModel.uiState.collectAsStateWithLifecycle()
 
     var focusRingOffset by remember { mutableStateOf<Offset?>(null) }
     var bindTrigger by remember { mutableIntStateOf(0) }
     var isTextureReady by remember { mutableStateOf(false) }
-    var showExposureControls by remember { mutableStateOf(false) }
 
     var pendingSystemUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSystemFile by remember { mutableStateOf<File?>(null) }
@@ -217,23 +208,11 @@ fun CameraPreview(
         }
     }
 
-    LaunchedEffect(permState.hasCameraPermission) {
-        if (permState.hasCameraPermission) {
-            cameraGeminiViewModel.analyzeAndTuneDeviceCamera(context)
-        }
-    }
-
-    LaunchedEffect(geminiUiState) {
-        val success = geminiUiState as? GeminiCameraUiState.Success ?: return@LaunchedEffect
-        cameraController.applyGeminiTuning(success.plan)
-    }
-
     LaunchedEffect(
         permState.hasCameraPermission,
         isTextureReady,
         camState.preset,
         camState.useFrontCamera,
-        camState.selectedCameraId,
         bindTrigger
     ) {
         if (!permState.hasCameraPermission || !isTextureReady || camState.isRecording) return@LaunchedEffect
@@ -428,7 +407,9 @@ fun CameraPreview(
                     onClick = { bindTrigger++ },
                     colors = ButtonDefaults.buttonColors(containerColor = Gold500, contentColor = Slate950),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
@@ -439,20 +420,22 @@ fun CameraPreview(
                     onClick = launchSystemCameraFallback,
                     border = BorderStroke(1.dp, Gold500.copy(alpha = 0.5f)),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
                 ) {
                     Text("Open Device Camera App", color = Gold400, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // Top controls bar
+        // Top bar (minimal TikTok-style: Close, Resolution Preset, Mic)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent))
+                    Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
                 )
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -479,7 +462,7 @@ fun CameraPreview(
                 IconButton(
                     onClick = { if (camState.isRecording) handleShutterClick() else onClose() },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .background(Color.Black.copy(alpha = 0.45f), CircleShape)
                         .testTag("recorder_close_button")
                 ) {
@@ -549,282 +532,15 @@ fun CameraPreview(
                         }
                     },
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .background(Color.Black.copy(alpha = 0.45f), CircleShape)
+                        .testTag("camera_mic_button")
                 ) {
                     Icon(
                         imageVector = if (camState.isMicEnabled && permState.hasAudioPermission) Icons.Default.Mic else Icons.Default.MicOff,
                         contentDescription = "Toggle mic",
                         tint = if (camState.isMicEnabled && permState.hasAudioPermission) Gold400 else Slate400
                     )
-                }
-            }
-
-            if (camState.isReady && !camState.isRecording) {
-                Spacer(modifier = Modifier.height(6.dp))
-                val statusParts = buildList {
-                    add(camState.activeResolutionLabel)
-                    add(if (camState.useContinuousAf) "Continuous AF" else "Auto AF")
-                    if (camState.isStabilizationActive) add("Stabilized")
-                }
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .background(Color.Black.copy(alpha = 0.52f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = statusParts.joinToString(" • "),
-                            color = Emerald400,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.58f))
-                            .border(
-                                1.dp,
-                                if (camState.sharpnessMode != StudioSharpnessMode.STANDARD) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable { cameraController.cycleSharpness() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .testTag("camera_sharpness_toggle")
-                    ) {
-                        Text(
-                            text = camState.sharpnessMode.label,
-                            color = if (camState.sharpnessMode != StudioSharpnessMode.STANDARD) Gold400 else Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.58f))
-                            .border(
-                                1.dp,
-                                if (camState.useFitFraming) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
-                                RoundedCornerShape(12.dp)
-                            )
-                            .clickable { cameraController.toggleFraming() }
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                            .testTag("camera_framing_toggle")
-                    ) {
-                        Text(
-                            text = if (camState.useFitFraming) "Fit View" else "Full Crop",
-                            color = if (camState.useFitFraming) Gold400 else Color.White,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    if (camState.useFrontCamera) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.58f))
-                                .border(
-                                    1.dp,
-                                    if (camState.mirrorFrontRecording) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { cameraController.toggleMirrorFrontRecording() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("camera_mirror_toggle")
-                        ) {
-                            Text(
-                                text = if (camState.mirrorFrontRecording) "Mirror Save" else "Normal Save",
-                                color = if (camState.mirrorFrontRecording) Gold400 else Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    if (camState.exposureMaxIndex > camState.exposureMinIndex) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.58f))
-                                .border(
-                                    1.dp,
-                                    if (showExposureControls || camState.exposureIndex != 0) Gold400.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.25f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { showExposureControls = !showExposureControls }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("camera_exposure_toggle")
-                        ) {
-                            val evLabel = if (camState.exposureIndex == 0) "EV 0" else if (camState.exposureIndex > 0) "EV +${camState.exposureIndex}" else "EV ${camState.exposureIndex}"
-                            Text(
-                                text = evLabel,
-                                color = if (showExposureControls || camState.exposureIndex != 0) Gold400 else Color.White,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-
-                if (showExposureControls && camState.exposureMaxIndex > camState.exposureMinIndex) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.Black.copy(alpha = 0.65f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 12.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Exposure ${if (camState.exposureIndex > 0) "+${camState.exposureIndex}" else "${camState.exposureIndex}"}",
-                            color = Gold400,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.width(86.dp)
-                        )
-                        Slider(
-                            value = camState.exposureIndex.toFloat(),
-                            onValueChange = { cameraController.setExposureIndex(kotlin.math.round(it).toInt()) },
-                            valueRange = camState.exposureMinIndex.toFloat()..camState.exposureMaxIndex.toFloat(),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("camera_exposure_slider"),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Gold400,
-                                activeTrackColor = Gold500,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.25f)
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-                when (val gState = geminiUiState) {
-                    is GeminiCameraUiState.Loading -> {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold400, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Gemini tuning GPU studio camera...", color = Slate200, fontSize = 11.sp)
-                        }
-                    }
-                    is GeminiCameraUiState.Success -> {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.52f))
-                                .border(1.dp, Gold500.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                .clickable { cameraGeminiViewModel.analyzeAndTuneDeviceCamera(context, forceRefresh = true) }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("gemini_camera_status_pill"),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold400, modifier = Modifier.size(13.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Gemini: ${gState.plan.hardwareSummary}",
-                                color = Gold400,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    else -> Unit
-                }
-
-                if (camState.activeSensorInfoLabel.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .background(Color.Black.copy(alpha = 0.56f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = camState.activeSensorInfoLabel,
-                            color = Slate200,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                if (camState.availableSensors.size > 1) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LazyRow(
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(camState.availableSensors, key = { it.cameraId }) { sensor ->
-                            val isSelected = camState.selectedCameraId == sensor.cameraId
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSelected) Gold500 else Color.Black.copy(alpha = 0.58f))
-                                    .border(
-                                        1.dp,
-                                        if (isSelected) Gold400 else Color.White.copy(alpha = 0.25f),
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .clickable { cameraController.selectSensor(sensor.cameraId) }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                                    .testTag("sensor_chip_${sensor.cameraId}")
-                            ) {
-                                Text(
-                                    text = sensor.shortChipLabel,
-                                    color = if (isSelected) Slate950 else Color.White,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (camState.isEmulatorVirtualScene) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(1.dp, Gold400.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (!camState.useFrontCamera && camState.canSwitchCamera) {
-                                    cameraController.switchLens()
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = if (!camState.useFrontCamera && camState.canSwitchCamera) {
-                                "Cloud emulator camera (green/brown VirtualScene) • Tap for Front sensor or export APK for physical lens"
-                            } else {
-                                "Cloud emulator virtual sensor active • Export APK for physical phone camera"
-                            },
-                            color = Gold400,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.Center
-                        )
-                    }
                 }
             }
         }
@@ -835,7 +551,7 @@ fun CameraPreview(
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.86f)))
                 )
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 18.dp),
@@ -952,7 +668,7 @@ fun CameraPreview(
 
             if (!camState.isRecording) {
                 Text(
-                    text = if (camState.isFinalizing) "Saving HD GPU recording..." else "Tap viewfinder to focus • Tap shutter to record",
+                    text = if (camState.isFinalizing) "Saving recording..." else "Tap to focus • Tap shutter to record",
                     color = Slate200,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -971,6 +687,7 @@ fun CameraPreview(
                     modifier = Modifier
                         .size(52.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .testTag("camera_flash_button")
                 ) {
                     Icon(
                         imageVector = if (camState.isTorchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
@@ -1034,6 +751,7 @@ fun CameraPreview(
                     modifier = Modifier
                         .size(52.dp)
                         .background(Color.Black.copy(alpha = 0.5f), CircleShape)
+                        .testTag("camera_switch_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Cameraswitch,

@@ -53,6 +53,46 @@ object CameraShootingSettings {
         return targetW to targetH
     }
 
+    fun surfaceRotationToDegrees(surfaceRotation: Int): Int = when (surfaceRotation) {
+        android.view.Surface.ROTATION_90 -> 90
+        android.view.Surface.ROTATION_180 -> 180
+        android.view.Surface.ROTATION_270 -> 270
+        else -> 0
+    }
+
+    /**
+     * Detects whether SurfaceTexture.getTransformMatrix(stMatrix) already includes a 90° or 270°
+     * rotation (swapping X and Y texture axes). Many Camera2/Samsung HALs write NATIVE_WINDOW_TRANSFORM
+     * directly into SurfaceTexture buffers, whereas emulators and some devices only apply a Y-flip.
+     */
+    fun hasBakedQuarterTurnRotation(stMatrix: FloatArray): Boolean {
+        if (stMatrix.size < 6) return false
+        return abs(stMatrix[0]) < 0.1f &&
+            abs(stMatrix[1]) > 0.5f &&
+            abs(stMatrix[4]) > 0.5f &&
+            abs(stMatrix[5]) < 0.1f
+    }
+
+    /**
+     * Computes the remaining clockwise GL texture rotation needed to make the camera frame upright.
+     * - If stMatrix has NOT baked a 90°/270° transform, applies CameraX's full [sensorRotationDegrees].
+     * - If stMatrix ALREADY baked the natural portrait sensor quarter-turn, avoids double rotation in
+     *   portrait (returns 0°) and only compensates for non-zero [displayRotationDegrees].
+     */
+    fun computeTextureRotationDegrees(
+        sensorRotationDegrees: Int,
+        displayRotationDegrees: Int,
+        stMatrix: FloatArray
+    ): Int {
+        val normalizedSensor = ((sensorRotationDegrees % 360) + 360) % 360
+        val normalizedDisplay = ((displayRotationDegrees % 360) + 360) % 360
+        return if (hasBakedQuarterTurnRotation(stMatrix)) {
+            (360 - normalizedDisplay) % 360
+        } else {
+            normalizedSensor
+        }
+    }
+
     /**
      * Computes OpenGL scale (sx, sy) applied after rotation for preview/encoder viewports.
      */

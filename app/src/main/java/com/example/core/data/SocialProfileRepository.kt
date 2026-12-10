@@ -45,7 +45,12 @@ data class UserProfileState(
     val profilePicture: String = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&q=80",
     val accountType: String = "Creator",
     val isVerified: Boolean = true,
-    val isJapIdConnected: Boolean = true,
+    val isJapIdConnected: Boolean = false,
+    val japIdDomain: String = "",
+    val japIdVerificationLevel: String = "Anonymous",
+    val japIdBoundWallet: String? = null,
+    val japIdIdentityProof: String? = null,
+    val japIdReputationScore: Int = 842,
     val bioLinks: List<String> = emptyList(),
     val cloudFollowersCount: Int? = null,
     val cloudFollowingCount: Int? = null,
@@ -140,7 +145,10 @@ object SocialProfileRepository {
 
             sp.getString(KEY_PROFILE_JSON, null)?.let { json ->
                 runCatching { profileAdapter.fromJson(json) }.getOrNull()?.let { restored ->
+                    val normalizedDomain = restored.japIdDomain.trim().lowercase(Locale.US)
                     _profileState.value = restored.copy(
+                        isJapIdConnected = restored.isJapIdConnected && normalizedDomain.isNotBlank(),
+                        japIdDomain = normalizedDomain,
                         bioLinks = sanitizeLinks(restored.bioLinks)
                     )
                 }
@@ -293,6 +301,78 @@ object SocialProfileRepository {
             accountType = current.accountType,
             bioLinks = current.bioLinks.filterNot { it.equals(url, ignoreCase = true) }
         )
+    }
+
+    fun normalizeJapIdDomain(rawInput: String, defaultTld: String = ".jap"): String {
+        val cleaned = rawInput.trim().lowercase(Locale.US).removePrefix("@")
+        if (cleaned.isEmpty()) return ""
+        val allowedTlds = listOf(".jap", ".kenya", ".dubai", ".singapore")
+        val hasKnownTld = allowedTlds.any { cleaned.endsWith(it) }
+        val basePart = if (hasKnownTld) {
+            val matchedTld = allowedTlds.first { cleaned.endsWith(it) }
+            cleaned.removeSuffix(matchedTld)
+        } else {
+            cleaned.substringBefore(".")
+        }.filter { it.isLetterOrDigit() || it == '-' }.trim('-')
+        if (basePart.length < 2) return ""
+        val resolvedTld = if (hasKnownTld) {
+            allowedTlds.first { cleaned.endsWith(it) }
+        } else {
+            defaultTld
+        }
+        return "$basePart$resolvedTld"
+    }
+
+    fun isReservedJapId(rawInput: String): Boolean {
+        val normalized = normalizeJapIdDomain(rawInput)
+        val label = normalized.substringBefore(".")
+        return label in setOf("satoshi", "japcoin", "japx", "admin", "root", "treasury", "dao")
+    }
+
+    fun connectJapId(
+        rawDomain: String,
+        verificationLevel: String = "Verified Human",
+        boundWalletAddress: String? = null,
+        identityProof: String? = null
+    ): Result<UserProfileState> = runCatching {
+        val normalizedDomain = normalizeJapIdDomain(rawDomain)
+        require(normalizedDomain.isNotBlank()) {
+            "Enter a valid JAP ID name (at least 2 letters or numbers)."
+        }
+        require(!isReservedJapId(normalizedDomain)) {
+            "$normalizedDomain is reserved in the JapX registry."
+        }
+        val current = _profileState.value
+        val nextReputation = when (verificationLevel) {
+            "Verified Creator" -> maxOf(current.japIdReputationScore, 920)
+            "Business" -> maxOf(current.japIdReputationScore, 900)
+            "Verified Human" -> maxOf(current.japIdReputationScore, 880)
+            else -> current.japIdReputationScore
+        }
+        val updated = current.copy(
+            isJapIdConnected = true,
+            japIdDomain = normalizedDomain,
+            japIdVerificationLevel = verificationLevel.ifBlank { "Verified Human" },
+            japIdBoundWallet = boundWalletAddress?.trim()?.takeIf { it.isNotEmpty() },
+            japIdIdentityProof = identityProof?.trim()?.takeIf { it.isNotEmpty() },
+            japIdReputationScore = nextReputation,
+            lastSavedAt = System.currentTimeMillis()
+        )
+        _profileState.value = updated
+        persistProfile(updated)
+        updated
+    }
+
+    fun disconnectJapId(): UserProfileState {
+        val updated = _profileState.value.copy(
+            isJapIdConnected = false,
+            japIdDomain = "",
+            japIdBoundWallet = null,
+            japIdIdentityProof = null
+        )
+        _profileState.value = updated
+        persistProfile(updated)
+        return updated
     }
 
     /**
