@@ -34,8 +34,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
@@ -45,6 +48,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -67,6 +71,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.features.livestream.gifts.CreatorBattleState
+import com.example.features.livestream.gifts.ElephantClubBadge
+import com.example.features.livestream.gifts.GiftStreakState
+import com.example.features.livestream.gifts.LiveGiftGoal
 import com.example.ui.theme.Emerald400
 import com.example.ui.theme.Gold400
 import com.example.ui.theme.Gold500
@@ -101,10 +109,17 @@ fun LivestreamInteractionOverlay(
     messages: List<ChatMessage>,
     onSendMessage: (String) -> Unit,
     onTipClick: () -> Unit,
+    onGiftClick: () -> Unit = onTipClick,
     onCloseClick: () -> Unit,
     onLikeSent: () -> Unit = {},
     isMuted: Boolean = false,
     onToggleMute: () -> Unit = {},
+    isGiftSoundMuted: Boolean = false,
+    onToggleGiftSoundMute: () -> Unit = {},
+    activeGoal: LiveGiftGoal? = null,
+    activeBattle: CreatorBattleState? = null,
+    activeStreak: GiftStreakState? = null,
+    elephantClubBadge: ElephantClubBadge? = null,
     earnedJap: Double,
     heartCount: Int
 ) {
@@ -153,6 +168,104 @@ fun LivestreamInteractionOverlay(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
+            if (elephantClubBadge != null && elephantClubBadge.isActive()) {
+                Surface(
+                    color = Gold500,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .testTag("livestream_elephant_club_badge")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Default.EmojiEvents, contentDescription = "Elephant Club", tint = Slate950, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = "ELEPHANT CLUB • Honored by ${elephantClubBadge.awardedBySenderName}",
+                            color = Slate950,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            }
+
+            if (activeBattle != null && activeBattle.status == "ACTIVE") {
+                Surface(
+                    color = Slate900.copy(alpha = 0.88f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Gold500.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .padding(bottom = 6.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${activeBattle.leftCreatorName}: %,d".format(activeBattle.leftScoreJap), color = Gold400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("BATTLE", color = Rose500, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${activeBattle.rightCreatorName}: %,d".format(activeBattle.rightScoreJap), color = Emerald400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        val total = (activeBattle.leftScoreJap + activeBattle.rightScoreJap).coerceAtLeast(1L)
+                        LinearProgressIndicator(
+                            progress = { activeBattle.leftScoreJap.toFloat() / total.toFloat() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = Gold400,
+                            trackColor = Emerald400
+                        )
+                    }
+                }
+            }
+
+            if (activeGoal != null) {
+                Surface(
+                    color = Slate900.copy(alpha = 0.84f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, Emerald400.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth(0.8f)
+                        .padding(bottom = 6.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(activeGoal.title, color = Slate50, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("%,d / %,d JAP".format(activeGoal.currentAmount, activeGoal.targetAmount), color = Emerald400, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        LinearProgressIndicator(
+                            progress = { activeGoal.progressFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(3.dp)),
+                            color = Gold400,
+                            trackColor = Slate800
+                        )
+                    }
+                }
+            }
+
+            if (activeStreak != null && activeStreak.comboCount > 1 && System.currentTimeMillis() <= activeStreak.expiresAtEpochMs) {
+                Surface(
+                    color = Rose600.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                ) {
+                    Text(
+                        text = "${activeStreak.giftName} x${activeStreak.comboCount} STREAK • %,d JAP".format(activeStreak.totalJapInStreak),
+                        color = Slate50,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             // Verified Rewards & Engagement Pill
             Card(
                 modifier = Modifier
@@ -170,13 +283,13 @@ fun LivestreamInteractionOverlay(
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(
                             Icons.Default.Stars,
-                            contentDescription = "Verified Solana Tips",
+                            contentDescription = "Verified Solana Tips & Gifts",
                             tint = Gold400,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Column {
-                            Text("Verified Tips", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            Text("Verified Tips & Gifts", color = Slate300, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             Text(
                                 "${String.format("%.2f", earnedJap)} JAP",
                                 color = Gold400,
@@ -206,7 +319,7 @@ fun LivestreamInteractionOverlay(
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth(0.84f)
-                    .height(150.dp),
+                    .height(140.dp),
                 contentPadding = PaddingValues(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -235,13 +348,37 @@ fun LivestreamInteractionOverlay(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Quick interactive reaction bar
+            // Quick interactive reaction bar + Gift Sound Mute shortcut
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    color = Slate900.copy(alpha = 0.82f),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, if (isGiftSoundMuted) Rose500 else Gold500.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .clickable { onToggleGiftSoundMute() }
+                        .testTag("livestream_gift_sound_toggle")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isGiftSoundMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Toggle gift sound",
+                            tint = if (isGiftSoundMuted) Rose500 else Gold400,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(if (isGiftSoundMuted) "SFX Off" else "SFX On", color = Slate50, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
                 quickReactions.forEach { reaction ->
                     Surface(
                         color = Slate900.copy(alpha = 0.78f),
@@ -301,7 +438,7 @@ fun LivestreamInteractionOverlay(
                     }
                 )
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
                 IconButton(
                     onClick = onToggleMute,
@@ -317,38 +454,50 @@ fun LivestreamInteractionOverlay(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
                 Surface(
-                    onClick = onTipClick,
+                    onClick = onGiftClick,
                     color = Gold600,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .height(48.dp)
-                        .testTag("livestream_tip_button")
+                        .testTag("livestream_gifts_button")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             Icons.Default.CardGiftcard,
-                            contentDescription = "TIP WITH JAP",
+                            contentDescription = "Live Gifts",
                             tint = Slate950,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "TIP WITH JAP",
+                            text = "Gifts",
                             color = Slate950,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+
+                IconButton(
+                    onClick = onTipClick,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(Slate800.copy(alpha = 0.88f), CircleShape)
+                        .testTag("livestream_tip_button")
+                ) {
+                    Icon(Icons.Default.Stars, contentDescription = "TIP WITH JAP", tint = Gold400)
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 IconButton(
                     onClick = {
@@ -369,7 +518,7 @@ fun LivestreamInteractionOverlay(
                     Icon(Icons.Default.Favorite, contentDescription = "Send heart reaction", tint = Slate50)
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
                 IconButton(
                     onClick = onCloseClick,

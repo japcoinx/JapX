@@ -1,0 +1,198 @@
+{
+  "system": "JapX Live Gifts",
+  "generatedAt": "2026-12-10T09:30:07.608Z",
+  "environment": "development",
+  "productionReadiness": "BLOCKED",
+  "blockers": [
+    "Staging PostgreSQL database / pg driver is not available in sandbox; sql/004 + sql/005 + sql/006 live execution and test/live-gifts-postgres.integration.test.mjs are BLOCKED until run against a live Postgres instance.",
+    "Live Solana devnet $JAP payment execution is BLOCKED because production mint DRioahjnWPTukdnxzrEqSZGSSrAgi3Vgr7C1rc4TSjTz only exists on mainnet-beta (requires approved staging test mint configuration for devnet on-chain E2E).",
+    "LIVE_GIFT_EVENT_HMAC_SECRET is not set in environment; multi-instance SSE signature verification requires a shared secret.",
+    "Android Compose UI test suite (LiveGiftUiTest) is BLOCKED by Maven Central HTTP 429 fetching org.robolectric:android-all-instrumented:16-robolectric-13921718-i7, and physical device/emulator livestream & sound verification cannot run in container."
+  ],
+  "phases": {
+    "phase1_inspection": {
+      "status": "PASS",
+      "backendRoutesCount": 12,
+      "officialJapMint": "DRioahjnWPTukdnxzrEqSZGSSrAgi3Vgr7C1rc4TSjTz",
+      "mintPolicy": "MAINNET_ONLY_HARD_ENFORCED",
+      "repositoryPersistenceNote": "sql/004_live_gifts.sql, sql/005_live_gifts_persistence_and_outbox.sql, and sql/006_creator_wallets.sql implemented; LiveGiftsRepository executes atomic BEGIN..COMMIT PostgreSQL transactions across all 14 gift/earnings/supporter/reward/outbox/wallet tables when DATABASE_URL pool is present, failing fast in production if DATABASE_URL or LIVE_GIFT_EVENT_HMAC_SECRET is absent."
+    },
+    "phase2_database_verification": {
+      "status": "BLOCKED",
+      "checks": [
+        {
+          "id": "db_migration_004_sql",
+          "name": "Verify 004_live_gifts.sql schema, 15 gift seed rows, unique tx signature index, and NUMERIC(78,0)",
+          "status": "PASS",
+          "detail": "All 6 tables, uq_live_gift_tx_signature, NUMERIC(78,0), and all 15 seed gifts verified in 004_live_gifts.sql."
+        },
+        {
+          "id": "db_migration_005_sql",
+          "name": "Verify 005_live_gifts_persistence_and_outbox.sql tables (earnings, balances, supporter totals, milestones, replays, realtime events, outbox) & indexes",
+          "status": "PASS",
+          "detail": "All 7 Milestone 2 tables and outbox pending partial index verified in 005_live_gifts_persistence_and_outbox.sql."
+        },
+        {
+          "id": "db_migration_006_sql",
+          "name": "Verify 006_creator_wallets.sql additive creator_wallets schema & idx_creator_wallets_solana",
+          "status": "PASS",
+          "detail": "creator_wallets table & idx_creator_wallets_solana verified in 006_creator_wallets.sql."
+        },
+        {
+          "id": "db_catalog_15_and_fixed_prices",
+          "name": "All 15 gifts exist, Flower = 10 JAP, Great Elephant = 500,000 JAP",
+          "status": "PASS",
+          "detail": "count=15, flower=10, elephant=500000"
+        },
+        {
+          "id": "db_fixed_prices_immutable",
+          "name": "Fixed gift prices (Jap Blossom & Great Elephant) cannot be edited",
+          "status": "PASS",
+          "detail": "Fixed price mutation rejected for both gifts."
+        },
+        {
+          "id": "db_disabled_gifts_rejected",
+          "name": "Disabled gifts cannot be sent",
+          "status": "PASS",
+          "detail": "Disabled gift blocked at intent creation."
+        },
+        {
+          "id": "db_signature_uniqueness_and_ledger_consistency",
+          "name": "Unique signature constraint & creator earnings ledger consistency",
+          "status": "PASS",
+          "detail": "duplicateRejected=true, consistent=true, totalCreatorNetRaw=10000000"
+        },
+        {
+          "id": "db_live_staging_postgres",
+          "name": "Live staging PostgreSQL migration & seeded data verification",
+          "status": "BLOCKED",
+          "detail": "No STAGING_DATABASE_URL or DATABASE_URL configured in sandbox environment; live PostgreSQL verification skipped without modifying production DBs."
+        }
+      ]
+    },
+    "phase3_solana_payment_tests": {
+      "localJsonRpcStagingHarnessStatus": "PASS",
+      "liveDevnetExecutionStatus": "BLOCKED",
+      "reason": "Live devnet on-chain $JAP transfer execution is BLOCKED: codebase enforces official mainnet $JAP mint DRioahjnWPTukdnxzrEqSZGSSrAgi3Vgr7C1rc4TSjTz on Solana Mainnet. Staging payment verification executed deterministically against local HTTP JSON-RPC 2.0 simulator without modifying the production mint."
+    },
+    "phase4_automated_gift_scenarios": {
+      "status": "PASS",
+      "scenariosCovered": [
+        "TEST_A_FLOWER_10_JAP",
+        "TEST_B_GREAT_ELEPHANT_500000_JAP",
+        "TEST_C_DUPLICATE_PAYMENT_IDEMPOTENCY",
+        "TEST_D_INVALID_PAYMENTS_REJECTED"
+      ],
+      "backendSuites": [
+        {
+          "file": "test/live-gifts.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 5,
+          "passed": 5,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "test/live-gifts-staging.e2e.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 6,
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "test/live-gifts-persistence.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 6,
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "test/live-gifts-postgres.integration.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 1,
+          "passed": 0,
+          "failed": 0,
+          "skipped": 1
+        },
+        {
+          "file": "test/tipping.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 6,
+          "passed": 6,
+          "failed": 0,
+          "skipped": 0
+        },
+        {
+          "file": "test/dao.test.mjs",
+          "status": "PASS",
+          "exitCode": 0,
+          "tests": 4,
+          "passed": 4,
+          "failed": 0,
+          "skipped": 0
+        }
+      ]
+    },
+    "phase5_realtime_sse_security": {
+      "status": "BLOCKED",
+      "hmacCryptoVerification": "PASS",
+      "hmacEnvSecretConfigured": false,
+      "androidRealtimeAndReconnect": "PASS",
+      "detail": "HMAC validation & Android replay/reconnect reconciliation tests PASS, but LIVE_GIFT_EVENT_HMAC_SECRET is unset in sandbox (ephemeral fallback unsuitable for multi-instance deployment)."
+    },
+    "phase6_financial_integrity": {
+      "status": "PASS",
+      "defaultFeeBps": 0,
+      "commissionRequiresExplicitApproval": true,
+      "integerArithmeticOnly": true,
+      "perTxSplitConsistency": "PASS"
+    },
+    "phase7_ui_device_and_health": {
+      "backendStagingHealthEndpointTest": "PASS",
+      "androidJvmSuite": {
+        "LiveGiftSystemTest": {
+          "status": "PASS",
+          "suite": "com.example.LiveGiftSystemTest",
+          "tests": 6,
+          "passed": 6,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "failureMessage": null
+        },
+        "SolanaJapAndTippingTest": {
+          "status": "PASS",
+          "suite": "com.example.SolanaJapAndTippingTest",
+          "tests": 7,
+          "passed": 7,
+          "skipped": 0,
+          "failures": 0,
+          "errors": 0,
+          "failureMessage": null
+        },
+        "LiveGiftUiTest_Robolectric": {
+          "status": "BLOCKED",
+          "reason": "Robolectric SDK 36 instrumented artifact download blocked by Maven Central HTTP 429 / offline sandbox."
+        }
+      },
+      "physicalDeviceVerification": {
+        "status": "BLOCKED",
+        "reason": "Android emulator and ADB are unavailable in cloud build container; requires manual staging device verification."
+      }
+    }
+  },
+  "physicalDeviceChecklist": [
+    "Verify camera + live gift sheet modal opens cleanly over active livestream without blanking video preview.",
+    "Verify Jap Blossom (10 JAP) sound cue and petal animation render cleanly and can be muted/unmuted.",
+    "Verify Great Elephant (500,000 JAP) Turnkey explicit confirmation dialog displays exact JAP amount + verified decimals + network fee before signing.",
+    "Verify Great Elephant celebration banner honors Reduced Motion setting and never intercepts mic/end-stream controls.",
+    "Verify airplane-mode / network drop during active stream reconciles missed confirmed gifts via GET livestreams/:liveId/gifts without duplicate credits."
+  ]
+}

@@ -774,6 +774,155 @@ interface JapXCloudApi {
 
     @GET("dao/votes/me")
     suspend fun getMyDaoVotes(): Response<ApiResponse<DaoMyVotesResponseDto>>
+
+    // JapX Live Gifts Endpoints (Solana $JAP Animated Creator Rewards)
+    @GET("gifts/catalog")
+    suspend fun getLiveGiftCatalog(
+        @Query("includeDisabled") includeDisabled: String? = null
+    ): Response<ApiResponse<LiveGiftCatalogResponseDto>>
+
+    @PATCH("gifts/catalog/{giftId}")
+    suspend fun updateLiveGiftCatalogItem(
+        @Path("giftId") giftId: String,
+        @Body body: UpdateLiveGiftCatalogRequest
+    ): Response<ApiResponse<LiveGiftCatalogItemDto>>
+
+    @PATCH("gifts/settings")
+    suspend fun updateLiveGiftSettings(
+        @Body body: UpdateLiveGiftSettingsRequest
+    ): Response<ApiResponse<LiveGiftSettingsDto>>
+
+    @POST("livestreams/{liveId}/gifts/intent")
+    suspend fun createLiveGiftIntent(
+        @Path("liveId") liveId: String,
+        @Body body: CreateLiveGiftIntentRequest
+    ): Response<ApiResponse<LiveGiftIntentResponseDto>>
+
+    @POST("livestreams/{liveId}/gifts/confirm")
+    suspend fun confirmLiveGift(
+        @Path("liveId") liveId: String,
+        @Body body: ConfirmLiveGiftRequest
+    ): Response<ApiResponse<ConfirmLiveGiftResponseDto>>
+
+    @GET("livestreams/{liveId}/gifts")
+    suspend fun getLivestreamGifts(
+        @Path("liveId") liveId: String,
+        @Query("creatorUserId") creatorUserId: String? = null
+    ): Response<ApiResponse<LivestreamGiftsSummaryDto>>
+
+    @POST("livestreams/{liveId}/gifts/goals")
+    suspend fun createLiveGiftGoal(
+        @Path("liveId") liveId: String,
+        @Body body: CreateLiveGiftGoalRequest
+    ): Response<ApiResponse<LiveGiftGoalDto>>
+
+    @POST("livestreams/{liveId}/battles")
+    suspend fun createLiveCreatorBattle(
+        @Path("liveId") liveId: String,
+        @Body body: CreateLiveCreatorBattleRequest
+    ): Response<ApiResponse<LiveCreatorBattleDto>>
+
+    @GET("creators/{creatorId}/gifts/dashboard")
+    suspend fun getCreatorGiftDashboard(
+        @Path("creatorId") creatorId: String
+    ): Response<ApiResponse<CreatorGiftDashboardDto>>
+
+    @GET("livestreams/{liveId}/gifts/replay")
+    suspend fun getLiveGiftReplayHighlights(
+        @Path("liveId") liveId: String,
+        @Query("allowReplay") allowReplay: String? = "true"
+    ): Response<ApiResponse<LiveGiftReplayResponseDto>>
+
+    @POST("gifts/wallets/link")
+    suspend fun linkMyGiftWallet(
+        @Body body: LinkGiftWalletRequest
+    ): Response<ApiResponse<LinkedWalletDto>>
+
+    @GET("gifts/wallets/me")
+    suspend fun getMyLinkedGiftWallets(): Response<ApiResponse<LinkedWalletsResponseDto>>
+
+    // Four-Creator Live Battle & WebRTC SFU Endpoints
+    @POST("battles/rooms")
+    suspend fun createCreatorBattleRoom(
+        @Body body: CreateCreatorBattleRoomRequest
+    ): Response<ApiResponse<CreateBattleRoomResponseDto>>
+
+    @GET("battles/invitations/me")
+    suspend fun getMyBattleInvitations(): Response<ApiResponse<BattleInvitationsListDto>>
+
+    @GET("battles/history")
+    suspend fun getBattleHistory(
+        @Query("userId") userId: String? = null,
+        @Query("liveId") liveId: String? = null,
+        @Query("limit") limit: Int? = 20
+    ): Response<ApiResponse<BattleHistoryListDto>>
+
+    @GET("livestreams/{liveId}/battle-room")
+    suspend fun getActiveBattleRoomForLive(
+        @Path("liveId") liveId: String
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @GET("battles/{battleId}")
+    suspend fun getBattleRoom(
+        @Path("battleId") battleId: String
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/invitations/respond")
+    suspend fun respondToBattleInvitation(
+        @Path("battleId") battleId: String,
+        @Body body: RespondBattleInvitationRequest
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/join")
+    suspend fun joinBattleRoom(
+        @Path("battleId") battleId: String,
+        @Body body: JoinBattleRoomRequest = JoinBattleRoomRequest()
+    ): Response<ApiResponse<JoinBattleRoomResponseDto>>
+
+    @POST("battles/{battleId}/reconnect")
+    suspend fun reconnectBattleRoom(
+        @Path("battleId") battleId: String,
+        @Body body: JoinBattleRoomRequest = JoinBattleRoomRequest()
+    ): Response<ApiResponse<JoinBattleRoomResponseDto>>
+
+    @POST("battles/{battleId}/leave")
+    suspend fun leaveBattleRoom(
+        @Path("battleId") battleId: String,
+        @Body body: LeaveBattleRoomRequest = LeaveBattleRoomRequest()
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/start")
+    suspend fun startBattleRoom(
+        @Path("battleId") battleId: String,
+        @Body body: StartBattleRoomRequest = StartBattleRoomRequest()
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/end")
+    suspend fun endBattleRoom(
+        @Path("battleId") battleId: String
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/cancel")
+    suspend fun cancelBattleRoom(
+        @Path("battleId") battleId: String
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
+
+    @POST("battles/{battleId}/media/session")
+    suspend fun issueBattleMediaSession(
+        @Path("battleId") battleId: String
+    ): Response<ApiResponse<BattleSfuSessionEnvelopeDto>>
+
+    @POST("battles/{battleId}/media/signal")
+    suspend fun relayBattleSignal(
+        @Path("battleId") battleId: String,
+        @Body body: RelayBattleSignalRequest
+    ): Response<ApiResponse<BattleSfuSignalEnvelopeDto>>
+
+    @PATCH("battles/{battleId}/media/state")
+    suspend fun updateBattleMediaState(
+        @Path("battleId") battleId: String,
+        @Body body: UpdateBattleMediaStateRequest
+    ): Response<ApiResponse<BattleRoomEnvelopeDto>>
 }
 
 @JsonClass(generateAdapter = false)
@@ -1361,4 +1510,454 @@ data class DaoVoteReceiptDto(
 data class DaoMyVotesResponseDto(
     val items: List<DaoVoteReceiptDto> = emptyList()
 )
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftCatalogItemDto(
+    val giftId: String = "",
+    val name: String = "",
+    val category: String = "Starter",
+    val rarity: String = "Common",
+    val priceJap: Long = 10L,
+    val isFixedPrice: Boolean = false,
+    val referenceIconUrl: String = "",
+    val animationAssetKey: String = "",
+    val soundAssetKey: String = "",
+    val durationMs: Long = 1000L,
+    val celebrationType: String = "NONE",
+    val enabled: Boolean = true,
+    val sortOrder: Int = 0
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftSettingsDto(
+    val platformFeeBps: Int = 0,
+    val commissionApproved: Boolean = false,
+    val updatedByAdmin: String? = null,
+    val updatedAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftCatalogResponseDto(
+    val items: List<LiveGiftCatalogItemDto> = emptyList(),
+    val settings: LiveGiftSettingsDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class UpdateLiveGiftCatalogRequest(
+    val priceJap: Long? = null,
+    val enabled: Boolean? = null,
+    val sortOrder: Int? = null,
+    val durationMs: Long? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class UpdateLiveGiftSettingsRequest(
+    val platformFeeBps: Int,
+    val commissionApproved: Boolean
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateLiveGiftIntentRequest(
+    val giftId: String,
+    val quantity: Int,
+    val creatorUserId: String,
+    val creatorDisplayName: String,
+    val senderDisplayName: String,
+    val senderSolanaAddress: String,
+    val recipientSolanaAddress: String,
+    val assetId: String = "sol_jap",
+    val assetSymbol: String = "JAP",
+    val network: String = "Solana",
+    val mintOrContractAddress: String,
+    val idempotencyKey: String,
+    val battleId: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class ConfirmLiveGiftRequest(
+    val intentId: String? = null,
+    val giftId: String,
+    val quantity: Int,
+    val creatorUserId: String,
+    val creatorDisplayName: String,
+    val senderDisplayName: String,
+    val senderSolanaAddress: String,
+    val recipientSolanaAddress: String,
+    val assetId: String = "sol_jap",
+    val assetSymbol: String = "JAP",
+    val network: String = "Solana",
+    val mintOrContractAddress: String,
+    val expectedAmountRaw: String,
+    val expectedDecimals: Int,
+    val transactionSignature: String,
+    val idempotencyKey: String,
+    val battleId: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftTransactionDto(
+    val id: String = "",
+    val liveId: String = "",
+    val senderUserId: String = "",
+    val senderDisplayName: String = "",
+    val creatorUserId: String = "",
+    val creatorDisplayName: String = "",
+    val giftId: String = "",
+    val giftName: String = "",
+    val quantity: Int = 1,
+    val unitPriceJap: Long = 0L,
+    val totalPriceJap: Long = 0L,
+    val totalJapRaw: String = "0",
+    val decimals: Int = 6,
+    val platformFeeBps: Int = 0,
+    val platformFeeRaw: String = "0",
+    val creatorNetRaw: String = "0",
+    val transactionSignature: String? = null,
+    val idempotencyKey: String = "",
+    val status: String = "CONFIRMED",
+    val createdAt: String = "",
+    val confirmedAt: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftIntentResponseDto(
+    val intent: LiveGiftTransactionDto = LiveGiftTransactionDto(),
+    val created: Boolean = true
+)
+
+@JsonClass(generateAdapter = false)
+data class VerifiedRealtimeGiftEventDto(
+    val eventId: String = "",
+    val liveId: String = "",
+    val transactionId: String = "",
+    val giftId: String = "",
+    val giftName: String = "",
+    val quantity: Int = 1,
+    val totalPriceJap: Long = 0L,
+    val senderUserId: String = "",
+    val senderDisplayName: String = "",
+    val creatorUserId: String = "",
+    val creatorDisplayName: String = "",
+    val celebrationType: String = "NONE",
+    val durationMs: Long = 1000L,
+    val elephantClubAwarded: Boolean = false,
+    val transactionSignature: String = "",
+    val serverTimestamp: String = "",
+    val serverSignature: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class ConfirmLiveGiftResponseDto(
+    val transaction: LiveGiftTransactionDto = LiveGiftTransactionDto(),
+    val created: Boolean = true,
+    val realtimeEvent: VerifiedRealtimeGiftEventDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftGoalDto(
+    val id: String = "",
+    val liveId: String = "",
+    val creatorUserId: String = "",
+    val title: String = "",
+    val goalType: String = "JAP_TOTAL",
+    val targetGiftId: String? = null,
+    val targetAmount: Long = 100L,
+    val currentAmount: Long = 0L,
+    val status: String = "ACTIVE"
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateLiveGiftGoalRequest(
+    val title: String,
+    val goalType: String,
+    val targetGiftId: String? = null,
+    val targetAmount: Long
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveCreatorBattleDto(
+    val id: String = "",
+    val liveId: String = "",
+    val leftCreatorId: String = "",
+    val leftCreatorName: String = "",
+    val rightCreatorId: String = "",
+    val rightCreatorName: String = "",
+    val leftScoreJap: Long = 0L,
+    val rightScoreJap: Long = 0L,
+    val startsAt: String = "",
+    val endsAt: String = "",
+    val status: String = "ACTIVE"
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateLiveCreatorBattleRequest(
+    val leftCreatorId: String,
+    val leftCreatorName: String,
+    val rightCreatorId: String,
+    val rightCreatorName: String,
+    val durationSeconds: Int = 180
+)
+
+@JsonClass(generateAdapter = false)
+data class SupporterLeaderboardEntryDto(
+    val senderUserId: String = "",
+    val senderDisplayName: String = "",
+    val totalJap: Long = 0L,
+    val giftCount: Int = 0,
+    val rank: String = "New Supporter",
+    val isTopSupporter: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class ElephantClubBadgeDto(
+    val creatorUserId: String = "",
+    val awardedBySenderId: String = "",
+    val awardedBySenderName: String = "",
+    val giftTransactionId: String = "",
+    val awardedAt: String = "",
+    val expiresAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class LivestreamGiftsSummaryDto(
+    val liveId: String = "",
+    val totalJap: Long = 0L,
+    val totalGiftsCount: Int = 0,
+    val gifts: List<LiveGiftTransactionDto> = emptyList(),
+    val leaderboard: List<SupporterLeaderboardEntryDto> = emptyList(),
+    val goals: List<LiveGiftGoalDto> = emptyList(),
+    val activeBattle: LiveCreatorBattleDto? = null,
+    val activeBattleRoom: CreatorBattleRoomDto? = null,
+    val elephantClubBadge: ElephantClubBadgeDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class GiftMilestoneDto(
+    val id: String = "",
+    val title: String = "",
+    val thresholdJap: Long = 0L,
+    val achieved: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class CreatorGiftDashboardDto(
+    val creatorUserId: String = "",
+    val totalConfirmedGifts: Int = 0,
+    val totalGrossJap: Long = 0L,
+    val totalGrossRaw: String = "0",
+    val totalCreatorNetRaw: String = "0",
+    val totalPlatformFeeRaw: String = "0",
+    val commissionSettings: LiveGiftSettingsDto? = null,
+    val elephantClubBadge: ElephantClubBadgeDto? = null,
+    val topSupporters: List<SupporterLeaderboardEntryDto> = emptyList(),
+    val milestones: List<GiftMilestoneDto> = emptyList(),
+    val recentConfirmedGifts: List<LiveGiftTransactionDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class LiveGiftReplayResponseDto(
+    val liveId: String = "",
+    val items: List<LiveGiftTransactionDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class LinkGiftWalletRequest(
+    val solanaAddress: String,
+    val walletRole: String = "LINKED"
+)
+
+@JsonClass(generateAdapter = false)
+data class LinkedWalletDto(
+    val userId: String = "",
+    val solanaAddress: String = "",
+    val walletRole: String = "LINKED",
+    val verified: Boolean = true,
+    val createdAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class LinkedWalletsResponseDto(
+    val userId: String = "",
+    val wallets: List<LinkedWalletDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleInviteInputDto(
+    val userId: String,
+    val displayName: String,
+    val handle: String? = null,
+    val team: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateCreatorBattleRoomRequest(
+    val liveId: String,
+    val mode: String = "FFA",
+    val durationSeconds: Int = 180,
+    val invitedCreators: List<BattleInviteInputDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class CreatorBattleParticipantDto(
+    val id: String = "",
+    val battleId: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val handle: String? = null,
+    val liveId: String? = null,
+    val role: String = "CHALLENGER",
+    val team: String? = null,
+    val slotIndex: Int = 0,
+    val status: String = "INVITED",
+    val connectionState: String = "DISCONNECTED",
+    val audioMuted: Boolean = false,
+    val videoEnabled: Boolean = true,
+    val scoreJap: Long = 0L,
+    val invitedAt: String = "",
+    val acceptedAt: String? = null,
+    val joinedAt: String? = null,
+    val leftAt: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class CreatorBattleRoomDto(
+    val id: String = "",
+    val liveId: String = "",
+    val hostUserId: String = "",
+    val hostDisplayName: String = "",
+    val mode: String = "FFA",
+    val status: String = "LOBBY",
+    val durationSeconds: Int = 180,
+    val winnerUserId: String? = null,
+    val winnerTeam: String? = null,
+    val isTie: Boolean = false,
+    val startsAt: String? = null,
+    val endsAt: String? = null,
+    val endedAt: String? = null,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+    val participants: List<CreatorBattleParticipantDto> = emptyList(),
+    val teamAlphaScoreJap: Long = 0L,
+    val teamBetaScoreJap: Long = 0L
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleIceServerDto(
+    val urls: List<String> = emptyList(),
+    val username: String? = null,
+    val credential: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleMediaSessionDto(
+    val provider: String = "built_in_webrtc_sfu",
+    val battleId: String = "",
+    val roomId: String = "",
+    val userId: String = "",
+    val slotIndex: Int = 0,
+    val sfuEndpointUrl: String = "",
+    val participantToken: String = "",
+    val reconnectToken: String = "",
+    val iceServers: List<BattleIceServerDto> = emptyList(),
+    val maxParticipants: Int = 4,
+    val expiresAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleInvitationDto(
+    val battleId: String = "",
+    val liveId: String = "",
+    val hostUserId: String = "",
+    val hostDisplayName: String = "",
+    val mode: String = "FFA",
+    val durationSeconds: Int = 180,
+    val roomStatus: String = "LOBBY",
+    val participantStatus: String = "INVITED",
+    val slotIndex: Int = 1,
+    val team: String? = null,
+    val invitedAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class CreateBattleRoomResponseDto(
+    val room: CreatorBattleRoomDto = CreatorBattleRoomDto(),
+    val invitations: List<CreatorBattleParticipantDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleRoomEnvelopeDto(
+    val room: CreatorBattleRoomDto? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class JoinBattleRoomRequest(
+    val liveId: String? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class JoinBattleRoomResponseDto(
+    val room: CreatorBattleRoomDto = CreatorBattleRoomDto(),
+    val mediaSession: BattleMediaSessionDto = BattleMediaSessionDto()
+)
+
+@JsonClass(generateAdapter = false)
+data class RespondBattleInvitationRequest(
+    val accept: Boolean
+)
+
+@JsonClass(generateAdapter = false)
+data class LeaveBattleRoomRequest(
+    val disconnected: Boolean = false
+)
+
+@JsonClass(generateAdapter = false)
+data class StartBattleRoomRequest(
+    val durationSeconds: Int? = null
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleInvitationsListDto(
+    val items: List<BattleInvitationDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleHistoryListDto(
+    val items: List<CreatorBattleRoomDto> = emptyList()
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleSfuSessionEnvelopeDto(
+    val session: BattleMediaSessionDto = BattleMediaSessionDto()
+)
+
+@JsonClass(generateAdapter = false)
+data class RelayBattleSignalRequest(
+    val toUserId: String? = null,
+    val signalType: String,
+    val payload: Map<String, Any?> = emptyMap()
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleSfuSignalDto(
+    val signalId: String = "",
+    val battleId: String = "",
+    val fromUserId: String = "",
+    val toUserId: String? = null,
+    val signalType: String = "",
+    val payload: Map<String, Any?> = emptyMap(),
+    val sentAt: String = ""
+)
+
+@JsonClass(generateAdapter = false)
+data class BattleSfuSignalEnvelopeDto(
+    val signal: BattleSfuSignalDto = BattleSfuSignalDto()
+)
+
+@JsonClass(generateAdapter = false)
+data class UpdateBattleMediaStateRequest(
+    val audioMuted: Boolean? = null,
+    val videoEnabled: Boolean? = null,
+    val connectionState: String? = null
+)
+
 

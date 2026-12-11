@@ -3,6 +3,8 @@ package com.example.features.livestream.ui
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GeneratingTokens
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.MonetizationOn
@@ -73,6 +77,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.network.JapXCloudSessionStore
+import com.example.features.livestream.battle.BattleHistoryDialog
+import com.example.features.livestream.battle.BattleMediaEngine
+import com.example.features.livestream.battle.BattleParticipant
+import com.example.features.livestream.battle.BattleParticipantStatus
+import com.example.features.livestream.battle.BattleRepository
+import com.example.features.livestream.battle.BattleRoomStatus
+import com.example.features.livestream.battle.CreateBattleRoomDialog
+import com.example.features.livestream.battle.CreatorBattleStageGrid
+import com.example.features.livestream.gifts.LiveGiftStore
+import com.example.features.livestream.gifts.ui.BattleGiftRecipientOption
+import com.example.features.livestream.gifts.ui.GiftOverlayStage
+import com.example.features.livestream.gifts.ui.LiveGiftSheet
 import com.example.features.livestream.network.SolanaConfig
 import com.example.features.wallet.data.TurnkeyWalletManager
 import com.example.ui.components.JapXBrandLogo
@@ -140,6 +157,63 @@ fun LivestreamScreen(
     var showEndConfirmDialog by remember { mutableStateOf(false) }
 
     var showTipDrawer by remember { mutableStateOf(false) }
+    var showGiftDrawer by remember { mutableStateOf(false) }
+    var showCreateBattleDialog by remember { mutableStateOf(false) }
+    var showBattleHistoryDialog by remember { mutableStateOf(false) }
+    var giftTargetParticipant by remember { mutableStateOf<BattleParticipant?>(null) }
+
+    val battleRepository = remember { BattleRepository.shared }
+    val activeBattleRoom by battleRepository.activeRoom.collectAsState()
+    val battleRemainingSeconds by battleRepository.remainingSeconds.collectAsState()
+    val battleMediaState by battleRepository.mediaState.collectAsState()
+    val battleRemoteTracks by battleRepository.remoteTracks.collectAsState()
+    val battleHistory by battleRepository.battleHistory.collectAsState()
+    val battleBusy by battleRepository.isBusy.collectAsState()
+    val battleError by battleRepository.lastError.collectAsState()
+    val pendingInvitations by battleRepository.pendingInvitations.collectAsState()
+
+    val giftQueue by LiveGiftStore.animationQueue.collectAsState()
+    val reducedMotion by LiveGiftStore.reducedMotionEnabled.collectAsState()
+    val giftSoundMuted by LiveGiftStore.soundMuted.collectAsState()
+    val liveGoals by LiveGiftStore.goals.collectAsState()
+    val activeBattle by LiveGiftStore.activeBattle.collectAsState()
+    val activeStreak by LiveGiftStore.activeStreak.collectAsState()
+    val elephantClubBadges by LiveGiftStore.elephantClubBadges.collectAsState()
+
+    val currentSession = JapXCloudSessionStore.sessionFlow.collectAsState().value
+    val resolvedCreatorId = creatorUserId
+        ?: currentSession?.userId?.takeIf { it.isNotBlank() }
+        ?: walletState.userEmail?.substringBefore("@")?.ifBlank { null }
+        ?: "japx_host"
+    val currentParticipantUserId = currentSession?.userId?.takeIf { it.isNotBlank() } ?: resolvedCreatorId
+
+    var pendingBattleJoinId by remember { mutableStateOf<String?>(null) }
+    val battlePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val allGranted = grants.values.all { it }
+        val targetBattleId = pendingBattleJoinId
+        pendingBattleJoinId = null
+        if (allGranted && targetBattleId != null) {
+            coroutineScope.launch {
+                battleRepository.joinAndConnect(targetBattleId, liveId = liveId)
+                    .onFailure { err ->
+                        Toast.makeText(context, err.localizedMessage ?: "Unable to join battle stage.", Toast.LENGTH_SHORT).show()
+                    }
+            }
+        } else if (!allGranted) {
+            Toast.makeText(context, "Camera and microphone permissions are required for 4-creator battles.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(liveId, resolvedCreatorId) {
+        LiveGiftStore.init(context)
+        LiveGiftStore.syncLivestreamGiftsFromCloud(liveId, resolvedCreatorId)
+        if (JapXCloudSessionStore.isCloudConfigured() && JapXCloudSessionStore.isSignedIn()) {
+            battleRepository.syncForLive(liveId)
+            battleRepository.refreshInvitations()
+        }
+    }
 
     BackHandler(enabled = broadcastRequested) {
         showEndConfirmDialog = true
@@ -408,87 +482,243 @@ fun LivestreamScreen(
                 Spacer(modifier = Modifier.height(6.dp))
             }
         } else {
-            // Live Broadcast Stage over real CameraX Preview + GPU MediaCodec Recorder
+            // Live Broadcast Stage over real CameraX Preview (or 4-Creator WebRTC SFU Quad Stage when Battle active)
             Box(modifier = Modifier.fillMaxSize()) {
-                sharedCameraPreview(
-                    Modifier.fillMaxSize(),
-                    broadcastRequested,
-                    isMuted
-                )
+                val room = activeBattleRoom
+                if (room != null) {
+                    CreatorBattleStageGrid(
+                        room = room,
+                        currentUserId = currentParticipantUserId,
+                        remainingSeconds = battleRemainingSeconds,
+                        localMediaState = battleMediaState,
+                        remoteTracks = battleRemoteTracks,
+                        isBusy = battleBusy,
+                        modifier = Modifier.fillMaxSize(),
+                        localCameraContent = { tileMod ->
+                            sharedCameraPreview(tileMod, broadcastRequested, isMuted)
+                        },
+                        onGiftParticipant = { opponent ->
+                            giftTargetParticipant = opponent
+                            showGiftDrawer = true
+                        },
+                        onAcceptInvitation = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.respondToInvitation(battleId, accept = true)
+                            }
+                        },
+                        onRejectInvitation = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.respondToInvitation(battleId, accept = false)
+                            }
+                        },
+                        onJoinStage = { battleId ->
+                            if (BattleMediaEngine.hasRequiredPermissions(context)) {
+                                coroutineScope.launch {
+                                    battleRepository.joinAndConnect(battleId, liveId = liveId)
+                                        .onFailure { err ->
+                                            Toast.makeText(context, err.localizedMessage ?: "Failed to join battle stage.", Toast.LENGTH_SHORT).show()
+                                        }
+                                }
+                            } else {
+                                pendingBattleJoinId = battleId
+                                battlePermissionLauncher.launch(BattleMediaEngine.REQUIRED_PERMISSIONS)
+                            }
+                        },
+                        onReconnectStage = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.reconnect(battleId, liveId = liveId)
+                            }
+                        },
+                        onLeaveStage = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.leaveBattleRoom(battleId)
+                            }
+                        },
+                        onStartBattle = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.startBattle(battleId)
+                            }
+                        },
+                        onEndBattle = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.endBattle(battleId)
+                            }
+                        },
+                        onCancelBattle = { battleId ->
+                            coroutineScope.launch {
+                                battleRepository.cancelBattle(battleId)
+                            }
+                        },
+                        onToggleMute = {
+                            coroutineScope.launch {
+                                isMuted = battleRepository.toggleAudioMute()
+                            }
+                        },
+                        onToggleVideo = {
+                            coroutineScope.launch {
+                                battleRepository.toggleVideoEnabled()
+                            }
+                        },
+                        onOpenHistory = {
+                            coroutineScope.launch {
+                                battleRepository.refreshBattleHistory(liveId = liveId)
+                                showBattleHistoryDialog = true
+                            }
+                        },
+                        onDismissEnded = {
+                            battleRepository.dismissCompletedRoom()
+                        }
+                    )
+                } else {
+                    sharedCameraPreview(
+                        Modifier.fillMaxSize(),
+                        broadcastRequested,
+                        isMuted
+                    )
 
-                // Top Live Status Scrim
-                val liveBadgeColor by animateColorAsState(
-                    targetValue = if (isLiveConfirmed) Rose600 else Gold600,
-                    label = "live_badge"
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Slate950.copy(alpha = 0.8f), Color.Transparent)
-                            )
-                        )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                    // Top Live Status Scrim
+                    val liveBadgeColor by animateColorAsState(
+                        targetValue = if (isLiveConfirmed) Rose600 else Gold600,
+                        label = "live_badge"
+                    )
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(Slate950.copy(alpha = 0.8f), Color.Transparent)
+                                )
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier
-                                .background(liveBadgeColor, RoundedCornerShape(16.dp))
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .size(8.dp)
-                                    .background(Slate50, CircleShape)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isLiveConfirmed) "LIVE" else "STARTING",
-                                color = Slate50,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
+                                    .background(liveBadgeColor, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .background(Slate50, CircleShape)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isLiveConfirmed) "LIVE" else "STARTING",
+                                    color = Slate50,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+
+                            Surface(
+                                color = Slate900.copy(alpha = 0.75f),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                val mins = elapsedSeconds / 60
+                                val secs = elapsedSeconds % 60
+                                Text(
+                                    text = String.format("%02d:%02d • %s", mins, secs, selectedCategory),
+                                    color = Slate50,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
 
-                        Surface(
-                            color = Slate900.copy(alpha = 0.75f),
-                            shape = RoundedCornerShape(14.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val mins = elapsedSeconds / 60
-                            val secs = elapsedSeconds % 60
-                            Text(
-                                text = String.format("%02d:%02d • %s", mins, secs, selectedCategory),
-                                color = Slate50,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                            OutlinedButton(
+                                onClick = {
+                                    battleRepository.clearError()
+                                    showCreateBattleDialog = true
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Slate900.copy(alpha = 0.85f),
+                                    contentColor = Gold400
+                                ),
+                                border = BorderStroke(1.dp, Gold500.copy(alpha = 0.7f)),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("livestream_battle_button")
+                            ) {
+                                Icon(Icons.Default.Groups, contentDescription = "Launch 4-Creator Battle", tint = Gold400, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("4P Battle", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            }
+
+                            if (isMuted) {
+                                Surface(
+                                    color = Rose600.copy(alpha = 0.9f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.MicOff, contentDescription = null, tint = Slate50, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("MUTED", color = Slate50, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    if (isMuted) {
+                    if (pendingInvitations.isNotEmpty()) {
+                        val invite = pendingInvitations.first()
                         Surface(
-                            color = Rose600.copy(alpha = 0.9f),
-                            shape = RoundedCornerShape(12.dp)
+                            color = Slate900.copy(alpha = 0.95f),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, Gold400),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 68.dp, start = 16.dp, end = 16.dp)
+                                .fillMaxWidth()
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(Icons.Default.MicOff, contentDescription = null, tint = Slate50, modifier = Modifier.size(14.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("MUTED", color = Slate50, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "${invite.hostDisplayName} invited you to ${invite.mode.wireValue} Battle!",
+                                    color = Slate50,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = {
+                                        coroutineScope.launch {
+                                            battleRepository.respondToInvitation(invite.battleId, accept = true)
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Emerald400, contentColor = Slate950),
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                                ) {
+                                    Text("Accept", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
+
+                // Animated 3D Live Gift & Great Elephant Celebrations (non-blocking)
+                GiftOverlayStage(
+                    queue = giftQueue,
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 // Bottom Interactive Overlay
                 LivestreamInteractionOverlay(
@@ -504,10 +734,21 @@ fun LivestreamScreen(
                     onTipClick = {
                         showTipDrawer = true
                     },
+                    onGiftClick = {
+                        giftTargetParticipant = activeBattleRoom?.participants
+                            ?.firstOrNull { !it.userId.equals(currentParticipantUserId, ignoreCase = true) }
+                        showGiftDrawer = true
+                    },
                     onCloseClick = { showEndConfirmDialog = true },
                     onLikeSent = { heartCount += 1 },
                     isMuted = isMuted,
                     onToggleMute = { isMuted = !isMuted },
+                    isGiftSoundMuted = giftSoundMuted,
+                    onToggleGiftSoundMute = { LiveGiftStore.toggleSoundMuted() },
+                    activeGoal = liveGoals.firstOrNull { it.liveId == liveId && it.status == "ACTIVE" },
+                    activeBattle = activeBattle?.takeIf { it.liveId == liveId },
+                    activeStreak = activeStreak,
+                    elephantClubBadge = elephantClubBadges[resolvedCreatorId],
                     earnedJap = earnedJap,
                     heartCount = heartCount
                 )
@@ -598,9 +839,6 @@ fun LivestreamScreen(
     }
 
     if (showTipDrawer) {
-        val resolvedCreatorId = creatorUserId
-            ?: walletState.userEmail?.substringBefore("@")?.ifBlank { null }
-            ?: "japx_host"
         val resolvedCreatorSolana = creatorSolanaAddress ?: walletState.solanaAddress
         LivestreamJapTipSheet(
             liveId = liveId,
@@ -619,6 +857,99 @@ fun LivestreamScreen(
                 )
             },
             onDismiss = { showTipDrawer = false }
+        )
+    }
+
+    if (showGiftDrawer) {
+        val targetCreator = giftTargetParticipant
+        val targetCreatorId = targetCreator?.userId ?: resolvedCreatorId
+        val targetCreatorName = targetCreator?.displayName
+            ?: walletState.userEmail?.substringBefore("@")?.ifBlank { null }
+            ?: resolvedCreatorId
+        val targetCreatorSolana = targetCreator?.solanaAddress ?: creatorSolanaAddress ?: walletState.solanaAddress
+        val battleRecipientOptions = activeBattleRoom
+            ?.participants
+            ?.filter { it.status != BattleParticipantStatus.REJECTED && it.status != BattleParticipantStatus.LEFT }
+            ?.map { p ->
+                BattleGiftRecipientOption(
+                    userId = p.userId,
+                    displayName = p.displayName,
+                    solanaAddress = p.solanaAddress,
+                    team = p.team?.wireValue,
+                    isSelf = p.userId.equals(currentParticipantUserId, ignoreCase = true)
+                )
+            }
+            .orEmpty()
+
+        LiveGiftSheet(
+            liveId = liveId,
+            creatorUserId = targetCreatorId,
+            creatorDisplayName = targetCreatorName,
+            creatorSolanaAddress = targetCreatorSolana,
+            walletState = walletState,
+            battleId = activeBattleRoom?.takeIf { it.status == BattleRoomStatus.ACTIVE }?.id,
+            battleRecipients = battleRecipientOptions,
+            onGiftConfirmed = { result ->
+                val tx = result.transaction
+                earnedJap += tx.totalPriceJap.toDouble()
+                tx.battleId?.let { bId ->
+                    battleRepository.applyConfirmedBattleGiftLocally(bId, tx.creatorUserId, tx.totalPriceJap)
+                }
+                val clubText = if (result.displayEvent.elephantClubAwarded) " • ELEPHANT CLUB UNLOCKED!" else ""
+                chatMessages = chatMessages + ChatMessage(
+                    id = "gift_${tx.id}",
+                    username = "Solana JAP Gift",
+                    message = "${tx.senderDisplayName} sent ${tx.quantity}x ${tx.giftName} to ${tx.creatorDisplayName} (%,d JAP)$clubText".format(tx.totalPriceJap),
+                    isSystem = true,
+                    color = Gold400
+                )
+                showGiftDrawer = false
+                giftTargetParticipant = null
+            },
+            onOpenCustomTip = {
+                showGiftDrawer = false
+                giftTargetParticipant = null
+                showTipDrawer = true
+            },
+            onDismiss = {
+                showGiftDrawer = false
+                giftTargetParticipant = null
+            }
+        )
+    }
+
+    if (showCreateBattleDialog) {
+        CreateBattleRoomDialog(
+            hostUserId = currentParticipantUserId,
+            isSubmitting = battleBusy,
+            errorMessage = battleError,
+            onDismiss = { showCreateBattleDialog = false },
+            onCreateBattle = { mode, durationSeconds, invites ->
+                coroutineScope.launch {
+                    battleRepository.createBattleRoom(
+                        liveId = liveId,
+                        hostUserId = currentParticipantUserId,
+                        mode = mode,
+                        durationSeconds = durationSeconds,
+                        invitedCreators = invites
+                    ).onSuccess { room ->
+                        showCreateBattleDialog = false
+                        if (BattleMediaEngine.hasRequiredPermissions(context)) {
+                            battleRepository.joinAndConnect(room.id, liveId = liveId)
+                        } else {
+                            pendingBattleJoinId = room.id
+                            battlePermissionLauncher.launch(BattleMediaEngine.REQUIRED_PERMISSIONS)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (showBattleHistoryDialog) {
+        BattleHistoryDialog(
+            history = battleHistory,
+            onDismiss = { showBattleHistoryDialog = false }
         )
     }
 }

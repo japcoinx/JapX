@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.features.livestream.gifts.LiveGiftStore
+import com.example.features.livestream.gifts.ui.LiveGiftArtworkBadge
+import com.example.features.wallet.data.TurnkeyWalletManager
 import com.example.ui.theme.*
 import com.japx.media.editor.JapXStudioScreen
 import com.japx.media.publishing.MediaProcessingStatusCard
@@ -87,7 +90,10 @@ fun CreatorScreen(
     ) { paddingValues ->
         Box(modifier = Modifier.padding(paddingValues)) {
             when (selectedTab) {
-                0 -> DashboardTab(onOpenStudio = { selectedTab = 1 })
+                0 -> DashboardTab(
+                    onOpenStudio = { selectedTab = 1 },
+                    onNavigateToLivestream = onNavigateToLivestream
+                )
                 1 -> CreatePostTab(
                     onOpenMediaStudio = onNavigateToMediaStudio,
                     onPublished = { selectedTab = 0 }
@@ -102,10 +108,27 @@ fun CreatorScreen(
 
 @Composable
 fun DashboardTab(
-    onOpenStudio: () -> Unit = {}
+    onOpenStudio: () -> Unit = {},
+    onNavigateToLivestream: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val activeStatus by MediaPublishManager.activeStatus.collectAsStateWithLifecycle(initialValue = null)
+    val walletState by TurnkeyWalletManager.uiState.collectAsStateWithLifecycle()
+    val confirmedGiftTxs by LiveGiftStore.confirmedTransactions.collectAsStateWithLifecycle()
+    val giftSettings by LiveGiftStore.settings.collectAsStateWithLifecycle()
+    val elephantClubBadges by LiveGiftStore.elephantClubBadges.collectAsStateWithLifecycle()
+
+    LaunchedEffect(Unit) {
+        LiveGiftStore.init(context)
+    }
+
+    val creatorId = walletState.userEmail?.substringBefore("@")?.ifBlank { null }
+        ?: walletState.solanaAddress
+        ?: "japx_host"
+    val giftDashboard = remember(confirmedGiftTxs, giftSettings, elephantClubBadges, creatorId) {
+        LiveGiftStore.getCreatorDashboard(creatorId)
+    }
+
     var showBoostDialog by remember { mutableStateOf(false) }
     var selectedPostToBoost by remember { mutableStateOf("") }
     LazyColumn(
@@ -170,8 +193,93 @@ fun DashboardTab(
                         Text("Total Earnings (Solana)", color = Slate300, fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text("12,450.00 JAP", color = Slate50, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("+450.00 JAP this week", color = Emerald400, fontSize = 14.sp)
+                    Text(
+                        text = "%,d.00 JAP".format(giftDashboard.totalCreatorNetJap),
+                        color = Slate50,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "${giftDashboard.totalConfirmedGifts} verified Solana \$JAP gifts • ${if (giftDashboard.commissionApproved) "${giftDashboard.platformFeeBps / 100.0}% platform fee" else "100% creator payout (0% fee)"}",
+                        color = Emerald400,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Slate900),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (giftDashboard.elephantClubBadge != null) Gold400 else Gold500.copy(alpha = 0.35f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(18.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            LiveGiftArtworkBadge(giftId = "great_elephant", size = 36.dp, animate = false, showJapWatermark = false)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text("Live Gifts & Recognition", color = Slate50, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = if (giftDashboard.elephantClubBadge != null) {
+                                        "Elephant Club Active (${giftDashboard.elephantClubBadge.awardedBySenderName})"
+                                    } else {
+                                        "Verified Solana \$JAP creator rewards"
+                                    },
+                                    color = if (giftDashboard.elephantClubBadge != null) Gold400 else Slate400,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        TextButton(onClick = onNavigateToLivestream) {
+                            Text("Go Live", color = Gold400, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        giftDashboard.milestones.take(3).forEach { ms ->
+                            Surface(
+                                color = if (ms.achieved) Emerald400.copy(alpha = 0.16f) else Slate800,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp)) {
+                                    Text(
+                                        text = if (ms.achieved) "UNLOCKED" else "MILESTONE",
+                                        color = if (ms.achieved) Emerald400 else Slate400,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text("%,d JAP".format(ms.thresholdJap), color = Slate50, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    if (giftDashboard.topSupporters.isNotEmpty()) {
+                        val top = giftDashboard.topSupporters.first()
+                        Text(
+                            text = "Top Supporter: ${top.senderDisplayName} (${top.rank.title}) • %,d JAP".format(top.totalJap),
+                            color = Gold400,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (giftDashboard.replayHighlights.isNotEmpty()) {
+                        Text(
+                            text = "${giftDashboard.replayHighlights.size} high-value Replay Gift Highlights ready",
+                            color = Emerald400,
+                            fontSize = 11.sp
+                        )
+                    }
                 }
             }
         }

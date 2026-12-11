@@ -20,6 +20,13 @@ import { MarketplaceController } from './marketplace/marketplace.controller';
 import { DaoRepository } from './dao/dao.repository';
 import { DaoService } from './dao/dao.service';
 import { DaoController } from './dao/dao.controller';
+import { LiveGiftsRepository } from './gifts/live-gifts.repository';
+import { LiveGiftOutboxWorker } from './gifts/live-gift-outbox.worker';
+import { BuiltInWebRtcSfuProvider } from './gifts/battle-video-sfu.provider';
+import { LiveGiftsService } from './gifts/live-gifts.service';
+import { LiveGiftsController } from './gifts/live-gifts.controller';
+import { JapIdAuthService } from './auth/jap-id-auth.service';
+import { JapIdAuthController } from './auth/jap-id-auth.controller';
 
 @Module({
   controllers: [
@@ -28,6 +35,8 @@ import { DaoController } from './dao/dao.controller';
     PostTipController,
     MarketplaceController,
     DaoController,
+    LiveGiftsController,
+    JapIdAuthController,
   ],
   providers: [
     JwtAuthGuard,
@@ -46,6 +55,11 @@ import { DaoController } from './dao/dao.controller';
     MarketplaceAnalyticsService,
     DaoRepository,
     DaoService,
+    LiveGiftsRepository,
+    LiveGiftOutboxWorker,
+    BuiltInWebRtcSfuProvider,
+    LiveGiftsService,
+    JapIdAuthService,
   ],
 })
 export class AppModule {}

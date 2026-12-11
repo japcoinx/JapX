@@ -7,4 +7,9 @@
     <string name="dao_subtitle">Verify JAP ID &amp; JapX Wallet to authorize on-chain ecosystem votes</string>
     <string name="dao_vote_for">Vote For</string>
     <string name="dao_vote_against">Vote Against</string>
+    <string name="self_gift_not_allowed_message">You cannot send a Live Gift to your own account or linked wallet.</string>
+    <string name="battle_stage_title">4-Creator Live Battle</string>
+    <string name="battle_mode_ffa">Free-for-All (4 Creators)</string>
+    <string name="battle_mode_2v2">2v2 Team Battle</string>
+    <string name="battle_permissions_required">Camera and microphone permissions are required for 4-creator battles.</string>
 </resources>
