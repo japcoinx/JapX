@@ -393,3 +393,127 @@ test('Legitimate viewer-to-creator gifts continue succeeding normally with full 
   assert.equal(getRpcCount() >= 2, true);
   assert.equal((await svc.getCreatorDashboard('creator_1')).totalGrossJap, 10);
 });
+
+test('Stale pending intent is blocked with SELF_GIFT_NOT_ALLOWED when wallet is linked after intent creation (0 RPC calls)', async () => {
+  const repo = new repoMod.LiveGiftsRepository('');
+  await repo.registerCreatorWallet('creator_1', CREATOR_SOL);
+  const { transport, getRpcCount } = createCountingRpcTransport(CREATOR_SOL, VIEWER_SOL);
+  const solSvc = new solanaMod.SolanaJapService('https://rpc.example', transport);
+  const svc = new svcMod.LiveGiftsService(solSvc, repo);
+
+  // Create legitimate pending intent first
+  const intentRes = await svc.createPendingGiftIntent(
+    { userId: 'sender_delayed_self', email: 'delay@japx.app' },
+    'live_stale_1',
+    makeGiftPayload({
+      creatorUserId: 'creator_1',
+      senderSolanaAddress: VIEWER_SOL,
+      recipientSolanaAddress: CREATOR_SOL,
+    }),
+  );
+  assert.equal(intentRes.created, true);
+
+  // Now sender links sender_delayed_self with a wallet; another account cannot link the same wallet
+  await repo.linkUserWallet('sender_delayed_self', VIEWER_SOL, 'LINKED');
+  await assert.rejects(
+    () => repo.linkUserWallet('creator_1', VIEWER_SOL, 'LINKED'),
+    /already linked to a different user/,
+  );
+
+  // Creator_2 links freshSenderWallet AFTER pending intent creation
+  const creator2Wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+  const freshSenderWallet = '3n1V3u6nL8r9M2bV4x7qT5p9kJ8w2h6F4c5D8e9aB1cD';
+  await repo.registerCreatorWallet('creator_2', creator2Wallet);
+  const staleIntent = await svc.createPendingGiftIntent(
+    { userId: 'viewer_late_link' },
+    'live_stale_2',
+    makeGiftPayload({
+      creatorUserId: 'creator_2',
+      senderSolanaAddress: freshSenderWallet,
+      recipientSolanaAddress: creator2Wallet,
+    }),
+  );
+  // Creator_2 links freshSenderWallet AFTER pending intent creation
+  await repo.linkUserWallet('creator_2', freshSenderWallet, 'LINKED');
+
+  const rpcBeforeConfirm = getRpcCount();
+  await assert.rejects(
+    () =>
+      svc.confirmGiftTransfer(
+        { userId: 'viewer_late_link' },
+        'live_stale_2',
+        makeGiftPayload({
+          intentId: staleIntent.intent.id,
+          creatorUserId: 'creator_2',
+          senderSolanaAddress: freshSenderWallet,
+          recipientSolanaAddress: creator2Wallet,
+          transactionSignature: 'L'.repeat(86),
+        }),
+      ),
+    (err) => err.code === typesMod.SELF_GIFT_NOT_ALLOWED && /SELF_GIFT_NOT_ALLOWED/.test(err.message),
+  );
+  assert.equal(getRpcCount(), rpcBeforeConfirm);
+  assert.equal((await svc.getCreatorDashboard('creator_2')).totalGrossJap, 0);
+});
+
+test('Malicious intentId payload-swap or missing intentId is rejected BEFORE Solana RPC or ledger update', async () => {
+  const repo = new repoMod.LiveGiftsRepository('');
+  await repo.registerCreatorWallet('creator_1', CREATOR_SOL);
+  const creator2Wallet = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+  await repo.registerCreatorWallet('creator_2', creator2Wallet);
+
+  const { transport, getRpcCount } = createCountingRpcTransport(creator2Wallet, VIEWER_SOL);
+  const solSvc = new solanaMod.SolanaJapService('https://rpc.example', transport);
+  const svc = new svcMod.LiveGiftsService(solSvc, repo);
+
+  const intentForC1 = await svc.createPendingGiftIntent(
+    { userId: 'viewer_1' },
+    'live_swap_1',
+    makeGiftPayload({
+      creatorUserId: 'creator_1',
+      senderSolanaAddress: VIEWER_SOL,
+      recipientSolanaAddress: CREATOR_SOL,
+    }),
+  );
+
+  const rpcBeforeConfirm = getRpcCount();
+
+  // Swap creatorUserId & recipientSolanaAddress during confirmation -> blocked before RPC
+  await assert.rejects(
+    () =>
+      svc.confirmGiftTransfer(
+        { userId: 'viewer_1' },
+        'live_swap_1',
+        makeGiftPayload({
+          intentId: intentForC1.intent.id,
+          creatorUserId: 'creator_2',
+          senderSolanaAddress: VIEWER_SOL,
+          recipientSolanaAddress: creator2Wallet,
+          transactionSignature: 'M'.repeat(86),
+        }),
+      ),
+    /does not match confirmation request/,
+  );
+
+  // Non-existent intentId -> NotFound BEFORE Solana RPC
+  await assert.rejects(
+    () =>
+      svc.confirmGiftTransfer(
+        { userId: 'viewer_1' },
+        'live_swap_1',
+        makeGiftPayload({
+          intentId: 'gift_missing_id',
+          creatorUserId: 'creator_1',
+          senderSolanaAddress: VIEWER_SOL,
+          recipientSolanaAddress: CREATOR_SOL,
+          transactionSignature: 'N'.repeat(86),
+        }),
+      ),
+    /Pending gift intent not found/,
+  );
+
+  assert.equal(getRpcCount(), rpcBeforeConfirm);
+  assert.equal((await svc.getCreatorDashboard('creator_1')).totalGrossJap, 0);
+  assert.equal((await svc.getCreatorDashboard('creator_2')).totalGrossJap, 0);
+});
+

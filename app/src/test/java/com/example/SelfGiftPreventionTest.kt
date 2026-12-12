@@ -180,6 +180,43 @@ class SelfGiftPreventionTest {
     }
 
     @Test
+    fun `backend HTTP 403 SELF_GIFT_NOT_ALLOWED at confirm endpoint aborts local LiveGiftStore mutation`() = runTest {
+        val gateway = SelfGiftFakeGateway(senderSolana = walletA, creatorSolana = walletB)
+        val blossom = LiveGiftCatalogDefaults.initialItems.first { it.giftId == "jap_blossom" }
+
+        val service = LiveGiftService(
+            gateway = gateway,
+            authenticatedAliasesProvider = { setOf("viewer_dan") },
+            boundWalletsProvider = { setOf(walletA) },
+            isCloudActiveProvider = { true },
+            cloudIntentCreator = { _, _ ->
+                LiveGiftIntentResponseDto()
+            },
+            cloudGiftConfirmer = { _, _ ->
+                throw IllegalStateException(
+                    "Confirm live gift failed (403): {\"code\":\"SELF_GIFT_NOT_ALLOWED\",\"message\":\"Stale intent blocked at confirm.\"}"
+                )
+            }
+        )
+
+        val quote = service.prepareGiftPurchase(
+            liveId = "live_confirm_reject",
+            gift = blossom,
+            quantity = 1,
+            creatorUserId = "bob_creator",
+            creatorDisplayName = "Bob",
+            creatorSolanaAddress = walletB,
+            senderUserId = "viewer_dan",
+            senderDisplayName = "Dan"
+        ).getOrThrow()
+
+        val result = service.confirmAndSendGift(quote, userConfirmedExplicitly = true)
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is SelfGiftNotAllowedException)
+        assertEquals(0, LiveGiftStore.confirmedTransactions.value.size)
+    }
+
+    @Test
     fun `LiveGiftStore recordConfirmedGift rejects self-gift at persistence layer`() {
         val blossom = LiveGiftCatalogDefaults.initialItems.first { it.giftId == "jap_blossom" }
         val selfTx = LiveGiftTransactionRecord(

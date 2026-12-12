@@ -10,12 +10,14 @@ import com.example.core.network.RelayBattleSignalRequest
 import com.example.core.network.UpdateBattleMediaStateRequest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import io.livekit.android.events.collect
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,6 +38,9 @@ interface BattleMediaEngine {
     val mediaState: StateFlow<BattleLocalMediaState>
     val remoteTracks: StateFlow<Map<String, BattleRemoteTrackState>>
     val signalLog: StateFlow<List<BattleSfuSignalEvent>>
+
+    fun getLiveKitRoom(): io.livekit.android.room.Room? = null
+    fun notifyFirstFrameRendered(userId: String) {}
 
     suspend fun connect(
         session: BattleSfuSession,
@@ -312,10 +317,8 @@ class SfuWebRtcBattleMediaEngine(
             nextMap[p.userId] = BattleRemoteTrackState(
                 userId = p.userId,
                 connectionState = p.connectionState,
-                hasRemoteVideoFrame = p.status == BattleParticipantStatus.JOINED &&
-                    p.connectionState == BattleConnectionState.CONNECTED &&
-                    p.videoEnabled,
-                hasRemoteAudio = p.status == BattleParticipantStatus.JOINED && !p.audioMuted,
+                hasRemoteVideoFrame = existing?.hasRemoteVideoFrame ?: false,
+                hasRemoteAudio = existing?.hasRemoteAudio ?: false,
                 lastSignalAtEpochMs = existing?.lastSignalAtEpochMs ?: System.currentTimeMillis()
             )
         }
@@ -330,12 +333,10 @@ class SfuWebRtcBattleMediaEngine(
             val updated = when (signal.signalType.uppercase()) {
                 "OFFER", "ANSWER", "ICE_CANDIDATE", "RECONNECT" -> prev.copy(
                     connectionState = BattleConnectionState.CONNECTED,
-                    hasRemoteVideoFrame = true,
                     lastSignalAtEpochMs = System.currentTimeMillis()
                 )
                 "MEDIA_STATE" -> prev.copy(
                     hasRemoteAudio = (signal.payload["audioMuted"] as? Boolean)?.not() ?: prev.hasRemoteAudio,
-                    hasRemoteVideoFrame = (signal.payload["videoEnabled"] as? Boolean) ?: prev.hasRemoteVideoFrame,
                     lastSignalAtEpochMs = System.currentTimeMillis()
                 )
                 else -> prev.copy(lastSignalAtEpochMs = System.currentTimeMillis())
@@ -442,5 +443,274 @@ class SfuWebRtcBattleMediaEngine(
         append("a=msid-semantic: WMS japx-slot-${session.slotIndex}\r\n")
         append("a=audio-muted:$audioMuted\r\n")
         append("a=video-enabled:$videoEnabled\r\n")
+    }
+}
+
+/**
+ * Production LiveKit Native Media Engine for 4-creator battles.
+ * Uses official LiveKit Android SDK (io.livekit:livekit-android:2.32.0)
+ * for room connection, local camera/mic publishing, remote track subscription,
+ * and decoded video/audio rendering.
+ */
+class LiveKitNativeBattleMediaEngine(
+    private val context: Context,
+    private val isCloudSignedInProvider: () -> Boolean = {
+        JapXCloudSessionStore.isCloudConfigured() && JapXCloudSessionStore.isSignedIn()
+    }
+) : BattleMediaEngine {
+
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private val _mediaState = MutableStateFlow(BattleLocalMediaState())
+    override val mediaState: StateFlow<BattleLocalMediaState> = _mediaState.asStateFlow()
+
+    private val _remoteTracks = MutableStateFlow<Map<String, BattleRemoteTrackState>>(emptyMap())
+    override val remoteTracks: StateFlow<Map<String, BattleRemoteTrackState>> = _remoteTracks.asStateFlow()
+
+    private val _signalLog = MutableStateFlow<List<BattleSfuSignalEvent>>(emptyList())
+    override val signalLog: StateFlow<List<BattleSfuSignalEvent>> = _signalLog.asStateFlow()
+
+    private var liveKitRoom: io.livekit.android.room.Room? = null
+    private var eventsJob: Job? = null
+
+    override fun getLiveKitRoom(): io.livekit.android.room.Room? = liveKitRoom
+
+    override fun notifyFirstFrameRendered(userId: String) {
+        _remoteTracks.update { current ->
+            val prev = current[userId] ?: BattleRemoteTrackState(userId = userId)
+            current + (userId to prev.copy(hasRemoteVideoFrame = true))
+        }
+    }
+
+    override suspend fun connect(
+        session: BattleSfuSession,
+        audioMuted: Boolean,
+        videoEnabled: Boolean
+    ): Result<BattleSfuSession> = runCatching {
+        require(session.battleId.isNotBlank()) { "LiveKit session missing battleId." }
+        require(session.participantToken.isNotBlank()) { "LiveKit session missing participantToken." }
+        require(session.maxParticipants <= 4) { "Battle SFU caps stage at 4 creators." }
+
+        _mediaState.update {
+            it.copy(
+                battleId = session.battleId,
+                connectionState = BattleConnectionState.CONNECTING,
+                audioMuted = audioMuted,
+                videoEnabled = videoEnabled,
+                transportLabel = "LiveKit Connecting (wss://japx-a04kek1l.livekit.cloud)",
+                lastError = null,
+                activeSession = session
+            )
+        }
+
+        disconnectInternal("reconnecting")
+
+        val room = io.livekit.android.LiveKit.create(context.applicationContext)
+        liveKitRoom = room
+
+        eventsJob = engineScope.launch {
+            room.events.collect { event ->
+                handleRoomEvent(event)
+            }
+        }
+
+        val targetUrl = session.sfuEndpointUrl.ifBlank { "wss://japx-a04kek1l.livekit.cloud" }
+        room.connect(
+            url = targetUrl,
+            token = session.participantToken
+        )
+
+        room.localParticipant.setCameraEnabled(videoEnabled)
+        room.localParticipant.setMicrophoneEnabled(!audioMuted)
+
+        _mediaState.update {
+            it.copy(
+                connectionState = BattleConnectionState.CONNECTED,
+                transportLabel = "LiveKit Connected • Slot ${session.slotIndex + 1}/4",
+                activeSession = session
+            )
+        }
+        session
+    }
+
+    private fun handleRoomEvent(event: io.livekit.android.events.RoomEvent) {
+        when (event) {
+            is io.livekit.android.events.RoomEvent.Connected -> {
+                _mediaState.update {
+                    it.copy(
+                        connectionState = BattleConnectionState.CONNECTED,
+                        transportLabel = "LiveKit Connected"
+                    )
+                }
+            }
+            is io.livekit.android.events.RoomEvent.Disconnected -> {
+                _mediaState.update {
+                    it.copy(
+                        connectionState = BattleConnectionState.DISCONNECTED,
+                        transportLabel = "LiveKit Disconnected"
+                    )
+                }
+                _remoteTracks.value = emptyMap()
+            }
+            is io.livekit.android.events.RoomEvent.Reconnecting -> {
+                _mediaState.update {
+                    it.copy(
+                        connectionState = BattleConnectionState.RECONNECTING,
+                        transportLabel = "LiveKit Reconnecting…"
+                    )
+                }
+            }
+            is io.livekit.android.events.RoomEvent.Reconnected -> {
+                _mediaState.update {
+                    it.copy(
+                        connectionState = BattleConnectionState.CONNECTED,
+                        transportLabel = "LiveKit Reconnected"
+                    )
+                }
+            }
+            is io.livekit.android.events.RoomEvent.TrackSubscribed -> {
+                val participantId = event.participant.identity?.value ?: event.participant.sid.value
+                val track = event.track
+                _remoteTracks.update { current ->
+                    val prev = current[participantId] ?: BattleRemoteTrackState(userId = participantId)
+                    val updated = when (track) {
+                        is io.livekit.android.room.track.VideoTrack -> {
+                            prev.copy(
+                                connectionState = BattleConnectionState.CONNECTED,
+                                videoTrack = track,
+                                hasRemoteVideoFrame = false,
+                                lastSignalAtEpochMs = System.currentTimeMillis()
+                            )
+                        }
+                        is io.livekit.android.room.track.AudioTrack -> {
+                            prev.copy(
+                                connectionState = BattleConnectionState.CONNECTED,
+                                hasRemoteAudio = true,
+                                lastSignalAtEpochMs = System.currentTimeMillis()
+                            )
+                        }
+                        else -> prev
+                    }
+                    current + (participantId to updated)
+                }
+            }
+            is io.livekit.android.events.RoomEvent.TrackUnsubscribed -> {
+                val participantId = event.participant.identity?.value ?: event.participant.sid.value
+                val track = event.track
+                _remoteTracks.update { current ->
+                    val prev = current[participantId] ?: return@update current
+                    val updated = when (track) {
+                        is io.livekit.android.room.track.VideoTrack -> {
+                            prev.copy(videoTrack = null, hasRemoteVideoFrame = false)
+                        }
+                        is io.livekit.android.room.track.AudioTrack -> {
+                            prev.copy(hasRemoteAudio = false)
+                        }
+                        else -> prev
+                    }
+                    current + (participantId to updated)
+                }
+            }
+            is io.livekit.android.events.RoomEvent.ParticipantDisconnected -> {
+                val participantId = event.participant.identity?.value ?: event.participant.sid.value
+                _remoteTracks.update { current ->
+                    current - participantId
+                }
+            }
+            is io.livekit.android.events.RoomEvent.TrackMuted -> {
+                val participantId = event.participant.identity?.value ?: event.participant.sid.value
+                _remoteTracks.update { current ->
+                    val prev = current[participantId] ?: return@update current
+                    if (event.publication.kind == io.livekit.android.room.track.Track.Kind.AUDIO) {
+                        current + (participantId to prev.copy(hasRemoteAudio = false))
+                    } else {
+                        current + (participantId to prev.copy(hasRemoteVideoFrame = false))
+                    }
+                }
+            }
+            is io.livekit.android.events.RoomEvent.TrackUnmuted -> {
+                val participantId = event.participant.identity?.value ?: event.participant.sid.value
+                _remoteTracks.update { current ->
+                    val prev = current[participantId] ?: return@update current
+                    if (event.publication.kind == io.livekit.android.room.track.Track.Kind.AUDIO) {
+                        current + (participantId to prev.copy(hasRemoteAudio = true))
+                    } else {
+                        current
+                    }
+                }
+            }
+            else -> {}
+        }
+    }
+
+    override suspend fun reconnect(session: BattleSfuSession): Result<BattleSfuSession> =
+        connect(session, _mediaState.value.audioMuted, _mediaState.value.videoEnabled)
+
+    override suspend fun sendOffer(toUserId: String?, sdp: String): Result<Unit> = Result.success(Unit)
+
+    override suspend fun sendIceCandidate(
+        toUserId: String?,
+        candidate: String,
+        sdpMid: String,
+        sdpMLineIndex: Int
+    ): Result<Unit> = Result.success(Unit)
+
+    override suspend fun setAudioMuted(muted: Boolean): Boolean {
+        _mediaState.update { it.copy(audioMuted = muted) }
+        liveKitRoom?.localParticipant?.setMicrophoneEnabled(!muted)
+        return muted
+    }
+
+    override suspend fun setVideoEnabled(enabled: Boolean): Boolean {
+        _mediaState.update { it.copy(videoEnabled = enabled) }
+        liveKitRoom?.localParticipant?.setCameraEnabled(enabled)
+        return enabled
+    }
+
+    override fun onRemoteParticipantsUpdated(participants: List<BattleParticipant>) {
+        val localUserId = _mediaState.value.activeSession?.userId
+        val nextMap = linkedMapOf<String, BattleRemoteTrackState>()
+        for (p in participants) {
+            if (p.userId.equals(localUserId, ignoreCase = true)) continue
+            if (p.status == BattleParticipantStatus.REJECTED || p.status == BattleParticipantStatus.LEFT) continue
+            val existing = _remoteTracks.value[p.userId]
+            nextMap[p.userId] = BattleRemoteTrackState(
+                userId = p.userId,
+                connectionState = p.connectionState,
+                hasRemoteVideoFrame = existing?.hasRemoteVideoFrame ?: false,
+                hasRemoteAudio = existing?.hasRemoteAudio ?: false,
+                videoTrack = existing?.videoTrack,
+                lastSignalAtEpochMs = existing?.lastSignalAtEpochMs ?: System.currentTimeMillis()
+            )
+        }
+        _remoteTracks.value = nextMap
+    }
+
+    override fun onIncomingSignal(signal: BattleSfuSignalEvent) {
+        // Native media handled by LiveKit room events
+    }
+
+    private fun disconnectInternal(reason: String) {
+        eventsJob?.cancel()
+        eventsJob = null
+        liveKitRoom?.disconnect()
+        liveKitRoom = null
+    }
+
+    override suspend fun disconnect(reason: String) {
+        disconnectInternal(reason)
+        _remoteTracks.value = emptyMap()
+        _mediaState.update {
+            it.copy(
+                connectionState = BattleConnectionState.DISCONNECTED,
+                transportLabel = "LiveKit Disconnected ($reason)"
+            )
+        }
+    }
+
+    override fun release() {
+        disconnectInternal("released")
+        _remoteTracks.value = emptyMap()
+        _mediaState.update { BattleLocalMediaState() }
     }
 }

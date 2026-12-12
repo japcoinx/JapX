@@ -348,6 +348,28 @@ export class LiveGiftsController {
     return { success: true, data: { session } };
   }
 
+  @Post('battles/:battleId/media/viewer-session')
+  async issueViewerBattleMediaSession(
+    @Param('battleId') battleId: string,
+    @Body() body?: { viewerUserId?: string },
+  ) {
+    const session = await this.liveGiftsService.issueViewerBattleMediaSession(
+      battleId,
+      body?.viewerUserId,
+    );
+    return { success: true, data: { session } };
+  }
+
+  @Post('battles/livekit/webhook')
+  async handleLiveKitWebhook(
+    @Req() req: any,
+    @Headers('authorization') authHeader: string,
+  ) {
+    const rawBody = req.rawBody ?? req.body;
+    const result = await this.liveGiftsService.handleLiveKitWebhook(rawBody, authHeader ?? '');
+    return { success: true, data: result };
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('battles/:battleId/media/signal')
   async relayBattleSignal(

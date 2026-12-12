@@ -649,6 +649,7 @@ export interface LinkedWalletRecord {
   userId: string;
   solanaAddress: string;
   walletRole: 'PRIMARY' | 'CREATOR' | 'LINKED' | 'JAP_ID';
+  verified?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -767,6 +768,10 @@ export interface BattleSfuMediaSession {
   reconnectToken: string;
   iceServers: BattleSfuIceServerConfig[];
   maxParticipants: number;
+  participantRole?: 'CREATOR' | 'VIEWER';
+  canPublish?: boolean;
+  canSubscribe?: boolean;
+  expiresAt?: string;
   activePeers: Array<{
     userId: string;
     displayName: string;
@@ -803,7 +808,11 @@ export interface BattleRoomRealtimeEvent {
     | 'BATTLE_CANCELLED'
     | 'SCORE_UPDATED'
     | 'MEDIA_STATE_UPDATED'
-    | 'WEBRTC_SIGNAL';
+    | 'WEBRTC_SIGNAL'
+    | 'LIVEKIT_PARTICIPANT_JOINED'
+    | 'LIVEKIT_PARTICIPANT_LEFT'
+    | 'LIVEKIT_TRACK_UPDATED'
+    | 'LIVEKIT_ROOM_FINISHED';
   room: CreatorBattleRoomRecord | null;
   signal?: BattleSfuSignalMessage;
   recipientUserId?: string;

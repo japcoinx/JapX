@@ -162,7 +162,9 @@ fun LivestreamScreen(
     var showBattleHistoryDialog by remember { mutableStateOf(false) }
     var giftTargetParticipant by remember { mutableStateOf<BattleParticipant?>(null) }
 
-    val battleRepository = remember { BattleRepository.shared }
+    val battleRepository = remember {
+        BattleRepository.shared.apply { bindLiveKitEngine(context) }
+    }
     val activeBattleRoom by battleRepository.activeRoom.collectAsState()
     val battleRemainingSeconds by battleRepository.remainingSeconds.collectAsState()
     val battleMediaState by battleRepository.mediaState.collectAsState()
@@ -492,6 +494,10 @@ fun LivestreamScreen(
                         remainingSeconds = battleRemainingSeconds,
                         localMediaState = battleMediaState,
                         remoteTracks = battleRemoteTracks,
+                        liveKitRoom = battleRepository.mediaEngine.getLiveKitRoom(),
+                        onFirstFrameRendered = { userId ->
+                            battleRepository.mediaEngine.notifyFirstFrameRendered(userId)
+                        },
                         isBusy = battleBusy,
                         modifier = Modifier.fillMaxSize(),
                         localCameraContent = { tileMod ->

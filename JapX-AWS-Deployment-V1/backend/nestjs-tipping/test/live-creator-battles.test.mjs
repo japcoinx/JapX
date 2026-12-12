@@ -381,3 +381,21 @@ test('SQL migration 008 defines required self-gift & 4-creator battle schema and
   assert.match(sql008, /UNIQUE \(battle_id, user_id\)/);
   assert.match(sql008, /CREATE TABLE IF NOT EXISTS creator_battle_gift_attributions/);
 });
+
+test('createBattleRoom accepts Android CreateCreatorBattleRoomRequest liveId alias cleanly', async () => {
+  const repo = new repoMod.LiveGiftsRepository('');
+  const sfu = new sfuMod.BuiltInWebRtcSfuProvider();
+  const rpc = createDynamicRecipientRpcTransport();
+  const solSvc = new solanaMod.SolanaJapService('https://rpc.example', rpc.transport);
+  const svc = new svcMod.LiveGiftsService(solSvc, repo, undefined, sfu);
+
+  const created = await svc.createBattleRoom('host_android', {
+    liveId: 'live_from_android_dto',
+    mode: 'FFA',
+    durationSeconds: 180,
+    invitedCreators: [{ userId: 'c2', displayName: 'C2' }],
+  });
+  assert.equal(created.room.hostLiveId, 'live_from_android_dto');
+  assert.equal(created.room.participants.length, 2);
+});
+

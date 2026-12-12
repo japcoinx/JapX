@@ -165,11 +165,16 @@ object CloudBattleRemoteGateway : BattleRemoteGateway {
 
 class BattleRepository(
     private val remote: BattleRemoteGateway = CloudBattleRemoteGateway,
-    val mediaEngine: BattleMediaEngine = SfuWebRtcBattleMediaEngine(),
+    var mediaEngine: BattleMediaEngine = SfuWebRtcBattleMediaEngine(),
     private val isCloudReadyProvider: () -> Boolean = {
         JapXCloudSessionStore.isCloudConfigured() && JapXCloudSessionStore.isSignedIn()
     }
 ) {
+    fun bindLiveKitEngine(context: android.content.Context) {
+        if (mediaEngine !is LiveKitNativeBattleMediaEngine) {
+            mediaEngine = LiveKitNativeBattleMediaEngine(context.applicationContext)
+        }
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _activeRoom = MutableStateFlow<BattleRoom?>(null)
@@ -496,19 +501,19 @@ class BattleRepository(
         if (jsonText.isBlank()) return
         runCatching {
             val obj = JSONObject(jsonText)
-            val eventType = obj.optString("type")
+            val eventType = obj.optString("eventType").ifBlank { obj.optString("type") }
             when (eventType) {
                 "WEBRTC_SIGNAL" -> {
                     val sig = obj.optJSONObject("signal")
                     if (sig != null) {
                         mediaEngine.onIncomingSignal(
                             BattleSfuSignalEvent(
-                                signalId = sig.optString("signalId"),
+                                signalId = sig.optString("signalId").ifBlank { sig.optString("id") },
                                 battleId = sig.optString("battleId", battleId),
                                 fromUserId = sig.optString("fromUserId"),
                                 toUserId = sig.optString("toUserId").takeIf { it.isNotBlank() },
                                 signalType = sig.optString("signalType", "MEDIA_STATE"),
-                                sentAt = sig.optString("sentAt", "")
+                                sentAt = sig.optString("sentAt").ifBlank { sig.optString("createdAt") }
                             )
                         )
                     }

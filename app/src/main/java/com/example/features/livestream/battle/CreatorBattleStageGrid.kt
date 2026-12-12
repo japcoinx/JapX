@@ -52,12 +52,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -107,7 +110,9 @@ fun CreatorBattleStageGrid(
     onToggleMute: () -> Unit = {},
     onToggleVideo: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    onDismissEnded: () -> Unit = {}
+    onDismissEnded: () -> Unit = {},
+    liveKitRoom: io.livekit.android.room.Room? = null,
+    onFirstFrameRendered: (String) -> Unit = {}
 ) {
     val slots = room.displaySlots()
     val isHost = room.isHost(currentUserId)
@@ -364,6 +369,8 @@ fun CreatorBattleStageGrid(
                                     isLeading = maxScore > 0L && participant.scoreJap == maxScore,
                                     localMediaState = if (isLocal) localMediaState else null,
                                     remoteTrack = remoteTrack,
+                                    liveKitRoom = liveKitRoom,
+                                    onFirstFrameRendered = onFirstFrameRendered,
                                     canGift = !isLocal && room.status == BattleRoomStatus.ACTIVE,
                                     modifier = Modifier
                                         .weight(1f)
@@ -401,35 +408,43 @@ fun CreatorBattleStageGrid(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (myParticipant != null && myParticipant.status == BattleParticipantStatus.JOINED && room.status != BattleRoomStatus.ENDED && room.status != BattleRoomStatus.CANCELLED) {
-                    OutlinedButton(
-                        onClick = onToggleMute,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("battle_mute_button")
-                    ) {
-                        Icon(
-                            if (localMediaState.audioMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                            contentDescription = if (localMediaState.audioMuted) "Unmute microphone" else "Mute microphone",
-                            tint = if (localMediaState.audioMuted) Rose400 else Emerald400
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (localMediaState.audioMuted) "Muted" else "Mic On", color = Slate50, fontSize = 12.sp)
-                    }
+                if (myParticipant != null &&
+                    (myParticipant.status == BattleParticipantStatus.JOINED ||
+                        myParticipant.status == BattleParticipantStatus.DISCONNECTED ||
+                        myParticipant.status == BattleParticipantStatus.LEFT) &&
+                    room.status != BattleRoomStatus.ENDED &&
+                    room.status != BattleRoomStatus.CANCELLED
+                ) {
+                    if (myParticipant.status == BattleParticipantStatus.JOINED) {
+                        OutlinedButton(
+                            onClick = onToggleMute,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("battle_mute_button")
+                        ) {
+                            Icon(
+                                if (localMediaState.audioMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                contentDescription = if (localMediaState.audioMuted) "Unmute microphone" else "Mute microphone",
+                                tint = if (localMediaState.audioMuted) Rose400 else Emerald400
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (localMediaState.audioMuted) "Muted" else "Mic On", color = Slate50, fontSize = 12.sp)
+                        }
 
-                    OutlinedButton(
-                        onClick = onToggleVideo,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("battle_camera_toggle_button")
-                    ) {
-                        Icon(
-                            if (localMediaState.videoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                            contentDescription = if (localMediaState.videoEnabled) "Disable camera" else "Enable camera",
-                            tint = if (localMediaState.videoEnabled) Emerald400 else Rose400
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(if (localMediaState.videoEnabled) "Cam On" else "Cam Off", color = Slate50, fontSize = 12.sp)
+                        OutlinedButton(
+                            onClick = onToggleVideo,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("battle_camera_toggle_button")
+                        ) {
+                            Icon(
+                                if (localMediaState.videoEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                                contentDescription = if (localMediaState.videoEnabled) "Disable camera" else "Enable camera",
+                                tint = if (localMediaState.videoEnabled) Emerald400 else Rose400
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (localMediaState.videoEnabled) "Cam On" else "Cam Off", color = Slate50, fontSize = 12.sp)
+                        }
                     }
 
                     OutlinedButton(
@@ -444,7 +459,7 @@ fun CreatorBattleStageGrid(
                         Text("Reconnect", color = Gold400, fontSize = 12.sp)
                     }
 
-                    if (!isHost) {
+                    if (!isHost && myParticipant.status == BattleParticipantStatus.JOINED) {
                         OutlinedButton(
                             onClick = { onLeaveStage(room.id) },
                             enabled = !isBusy,
@@ -503,6 +518,8 @@ private fun BattleCreatorTile(
     isLeading: Boolean,
     localMediaState: BattleLocalMediaState?,
     remoteTrack: BattleRemoteTrackState?,
+    liveKitRoom: io.livekit.android.room.Room? = null,
+    onFirstFrameRendered: (String) -> Unit = {},
     canGift: Boolean,
     modifier: Modifier = Modifier,
     localCameraContent: @Composable (Modifier) -> Unit,
@@ -530,9 +547,33 @@ private fun BattleCreatorTile(
         modifier = modifier
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Video Surface: Real CameraX for local participant when cam enabled; live WebRTC peer surface for remote
+            // Video Surface: Real CameraX for local participant when cam enabled; LiveKit video track for remote
             if (isLocal && effectiveVideo) {
                 localCameraContent(Modifier.fillMaxSize())
+            } else if (!isLocal && effectiveVideo && remoteTrack?.videoTrack != null && liveKitRoom != null) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    LiveKitRemoteVideoRenderer(
+                        room = liveKitRoom,
+                        videoTrack = remoteTrack.videoTrack,
+                        onFirstFrame = { onFirstFrameRendered(participant.userId) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (!remoteTrack.hasRemoteVideoFrame) {
+                        Surface(
+                            color = Slate950.copy(alpha = 0.75f),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "Subscribed • Awaiting Frame…",
+                                    color = Gold400,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
             } else {
                 val gradientColors = when (participant.slotIndex) {
                     0 -> listOf(Color(0xFF281B0D), Slate950)
@@ -566,12 +607,18 @@ private fun BattleCreatorTile(
                             text = when {
                                 participant.status == BattleParticipantStatus.INVITED -> "Invite Pending"
                                 participant.status == BattleParticipantStatus.ACCEPTED -> "Ready to Join"
+                                participant.status == BattleParticipantStatus.DISCONNECTED -> "Disconnected"
+                                participant.status == BattleParticipantStatus.LEFT -> "Left Stage"
                                 !effectiveVideo -> "Camera Off"
                                 effectiveConn == BattleConnectionState.RECONNECTING -> "Reconnecting…"
-                                effectiveConn == BattleConnectionState.CONNECTED -> "SFU Video Live"
+                                effectiveConn == BattleConnectionState.CONNECTING -> "Connecting…"
+                                isLocal -> "Live (Local Camera)"
+                                remoteTrack?.hasRemoteVideoFrame == true -> "Live (Video Frame Decoded)"
+                                remoteTrack?.videoTrack != null -> "Subscribed (Waiting for Frame)"
+                                effectiveConn == BattleConnectionState.CONNECTED -> "Connected (Waiting for Video)"
                                 else -> effectiveConn.name
                             },
-                            color = Slate300,
+                            color = if (remoteTrack?.hasRemoteVideoFrame == true || (isLocal && effectiveVideo)) Gold400 else Slate300,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1005,3 +1052,39 @@ fun BattleHistoryDialog(
         }
     )
 }
+
+@Composable
+fun LiveKitRemoteVideoRenderer(
+    room: io.livekit.android.room.Room,
+    videoTrack: io.livekit.android.room.track.VideoTrack,
+    onFirstFrame: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnFirstFrame by rememberUpdatedState(onFirstFrame)
+    var rendererInstance by remember { mutableStateOf<io.livekit.android.renderer.TextureViewRenderer?>(null) }
+
+    DisposableEffect(room, videoTrack) {
+        onDispose {
+            rendererInstance?.let { renderer ->
+                videoTrack.removeRenderer(renderer)
+                renderer.release()
+            }
+            rendererInstance = null
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            io.livekit.android.renderer.TextureViewRenderer(ctx).apply {
+                room.initVideoRenderer(this)
+                addFrameListener({ _ ->
+                    currentOnFirstFrame()
+                }, 1.0f)
+                videoTrack.addRenderer(this)
+                rendererInstance = this
+            }
+        },
+        modifier = modifier
+    )
+}
+

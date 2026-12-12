@@ -53,7 +53,8 @@ enum class BattleParticipantStatus {
     ACCEPTED,
     JOINED,
     REJECTED,
-    LEFT;
+    LEFT,
+    DISCONNECTED;
 
     companion object {
         fun fromWire(value: String?): BattleParticipantStatus = when (value?.trim()?.uppercase()) {
@@ -61,6 +62,7 @@ enum class BattleParticipantStatus {
             "JOINED" -> JOINED
             "REJECTED" -> REJECTED
             "LEFT" -> LEFT
+            "DISCONNECTED" -> DISCONNECTED
             else -> INVITED
         }
     }
@@ -233,7 +235,8 @@ data class BattleRemoteTrackState(
     val userId: String,
     val connectionState: BattleConnectionState = BattleConnectionState.CONNECTING,
     val hasRemoteVideoFrame: Boolean = false,
-    val hasRemoteAudio: Boolean = true,
+    val hasRemoteAudio: Boolean = false,
+    val videoTrack: io.livekit.android.room.track.VideoTrack? = null,
     val lastSignalAtEpochMs: Long = System.currentTimeMillis()
 )
 
@@ -270,14 +273,14 @@ fun CreatorBattleParticipantDto.toDomain(): BattleParticipant = BattleParticipan
 
 fun CreatorBattleRoomDto.toDomain(): BattleRoom = BattleRoom(
     id = id,
-    liveId = liveId,
+    liveId = liveId.ifBlank { hostLiveId.orEmpty() },
     hostUserId = hostUserId,
-    hostDisplayName = hostDisplayName.ifBlank { hostUserId },
+    hostDisplayName = hostDisplayName.ifBlank { title?.takeIf { it.isNotBlank() } ?: hostUserId },
     mode = BattleMode.fromWire(mode),
     status = BattleRoomStatus.fromWire(status),
     durationSeconds = durationSeconds.coerceAtLeast(30),
     winnerUserId = winnerUserId,
-    winnerTeam = BattleTeam.fromWire(winnerTeam),
+    winnerTeam = BattleTeam.fromWire(winnerTeam ?: winningTeam),
     isTie = isTie,
     startsAt = startsAt,
     endsAt = endsAt,
@@ -291,9 +294,9 @@ fun CreatorBattleRoomDto.toDomain(): BattleRoom = BattleRoom(
 
 fun BattleInvitationDto.toDomain(): BattleInvitation = BattleInvitation(
     battleId = battleId,
-    liveId = liveId,
+    liveId = liveId.ifBlank { hostLiveId.orEmpty() },
     hostUserId = hostUserId,
-    hostDisplayName = hostDisplayName.ifBlank { hostUserId },
+    hostDisplayName = hostDisplayName.ifBlank { title?.takeIf { it.isNotBlank() } ?: hostUserId },
     mode = BattleMode.fromWire(mode),
     durationSeconds = durationSeconds,
     roomStatus = BattleRoomStatus.fromWire(roomStatus),
@@ -313,24 +316,24 @@ fun BattleMediaSessionDto.toDomain(): BattleSfuSession = BattleSfuSession(
     provider = provider,
     battleId = battleId,
     roomId = roomId,
-    userId = userId,
+    userId = userId.ifBlank { participantUserId.orEmpty() },
     slotIndex = slotIndex,
     sfuEndpointUrl = sfuEndpointUrl,
     participantToken = participantToken,
     reconnectToken = reconnectToken,
     iceServers = iceServers.map { it.toDomain() },
     maxParticipants = maxParticipants,
-    expiresAt = expiresAt
+    expiresAt = expiresAt.ifBlank { issuedAt.orEmpty() }
 )
 
 fun BattleSfuSignalDto.toDomain(): BattleSfuSignalEvent = BattleSfuSignalEvent(
-    signalId = signalId,
+    signalId = signalId.ifBlank { id.orEmpty() },
     battleId = battleId,
     fromUserId = fromUserId,
     toUserId = toUserId,
     signalType = signalType,
     payload = payload,
-    sentAt = sentAt
+    sentAt = sentAt.ifBlank { createdAt.orEmpty() }
 )
 
 private fun parseIsoEpochMs(iso: String?): Long? {

@@ -17,8 +17,8 @@ android {
     applicationId = "com.aistudio.japx.rxtz"
     minSdk = 28
     targetSdk = 36
-    versionCode = 10
-    versionName = "10.0"
+    versionCode = 11
+    versionName = "11.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     val defaultApiBaseUrl = "https://ohq7kl23r2.execute-api.us-east-1.amazonaws.com/prod/Japx"
@@ -148,6 +148,7 @@ dependencies {
   implementation(libs.vico.core)
   implementation(libs.turnkey.sdk.kotlin)
   implementation(libs.zxing.core)
+  implementation(libs.livekit.android)
   
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

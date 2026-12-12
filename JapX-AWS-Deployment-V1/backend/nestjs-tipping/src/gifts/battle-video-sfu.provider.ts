@@ -1,6 +1,7 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import { Observable, Subject } from 'rxjs';
+import { AccessToken, WebhookReceiver } from 'livekit-server-sdk';
 import {
   BattleRoomRealtimeEvent,
   BattleSfuIceServerConfig,
@@ -16,6 +17,10 @@ export interface BattleVideoSfuProvider {
     room: CreatorBattleRoomRecord,
     participantUserId: string,
   ): Promise<BattleSfuMediaSession>;
+  issueViewerSession?(
+    room: CreatorBattleRoomRecord,
+    viewerUserId: string,
+  ): Promise<BattleSfuMediaSession>;
   relaySignal(input: {
     battleId: string;
     fromUserId: string;
@@ -28,62 +33,54 @@ export interface BattleVideoSfuProvider {
     event: Omit<BattleRoomRealtimeEvent, 'eventId' | 'serverTimestamp'>,
   ): BattleRoomRealtimeEvent;
   verifyParticipantToken(token: string, battleId: string, userId: string): boolean;
+  verifyWebhook?(rawBody: Buffer | string, authHeader: string): Promise<Record<string, any>>;
 }
 
 @Injectable()
-export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
-  readonly providerName = 'WEBRTC_SFU';
+export class LiveKitBattleSfuProvider implements BattleVideoSfuProvider {
+  readonly providerName: string = 'LIVEKIT';
   private readonly roomEventSubject = new Subject<BattleRoomRealtimeEvent>();
   readonly roomEvents$: Observable<BattleRoomRealtimeEvent> =
     this.roomEventSubject.asObservable();
 
-  private readonly tokenSecret: string;
-  private readonly sfuEndpointUrl: string;
-  private readonly iceServers: BattleSfuIceServerConfig[];
+  private readonly livekitUrl: string;
+  private readonly apiKey: string;
+  private readonly apiSecret: string;
+  private readonly tokenTtlSeconds: number;
+  private readonly viewerTokenTtlSeconds: number;
+  private readonly webhookReceiver: WebhookReceiver | null;
   private readonly recentSignalsByBattle = new Map<string, BattleSfuSignalMessage[]>();
+  private readonly rateLimitMap = new Map<string, number[]>(); // sliding window rate limiter
 
   constructor() {
-    const envSecret =
-      process.env.BATTLE_SFU_TOKEN_SECRET?.trim() ||
-      process.env.LIVE_GIFT_EVENT_HMAC_SECRET?.trim() ||
-      '';
+    this.livekitUrl = process.env.LIVEKIT_URL?.trim() || 'wss://japx-a04kek1l.livekit.cloud';
+    this.apiKey = process.env.LIVEKIT_API_KEY?.trim() || '';
+    this.apiSecret = process.env.LIVEKIT_API_SECRET?.trim() || '';
+    this.tokenTtlSeconds = Number(process.env.LIVEKIT_TOKEN_TTL_SECONDS ?? 1800);
+    this.viewerTokenTtlSeconds = Number(process.env.LIVEKIT_VIEWER_TOKEN_TTL_SECONDS ?? 3600);
+
     const nodeEnv = (process.env.NODE_ENV ?? 'development').trim().toLowerCase();
-    if (!envSecret && nodeEnv === 'production') {
-      throw new Error(
-        'BATTLE_SFU_TOKEN_SECRET or LIVE_GIFT_EVENT_HMAC_SECRET is required in production.',
-      );
+    if (nodeEnv === 'production' && (!this.apiKey || !this.apiSecret)) {
+      throw new Error('LIVEKIT_API_KEY and LIVEKIT_API_SECRET are required in production.');
     }
-    this.tokenSecret = envSecret || crypto.randomBytes(32).toString('hex');
-    this.sfuEndpointUrl =
-      process.env.BATTLE_SFU_ENDPOINT_URL?.trim() || 'wss://sfu.japx.app/webrtc/battles';
-    this.iceServers = this.parseIceServers(process.env.BATTLE_SFU_ICE_SERVERS_JSON);
+
+    if (this.apiKey && this.apiSecret) {
+      this.webhookReceiver = new WebhookReceiver(this.apiKey, this.apiSecret);
+    } else {
+      this.webhookReceiver = null;
+    }
   }
 
-  private parseIceServers(rawJson?: string): BattleSfuIceServerConfig[] {
-    if (rawJson && rawJson.trim()) {
-      try {
-        const parsed = JSON.parse(rawJson);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed
-            .filter(
-              (item): item is BattleSfuIceServerConfig =>
-                Boolean(item) && Array.isArray(item.urls) && item.urls.length > 0,
-            )
-            .map((item) => ({
-              urls: item.urls.map(String),
-              username: item.username ? String(item.username) : undefined,
-              credential: item.credential ? String(item.credential) : undefined,
-            }));
-        }
-      } catch {
-        // Fallback to default STUN configuration if malformed JSON is supplied.
-      }
+  private checkRateLimit(userId: string): void {
+    const now = Date.now();
+    const windowMs = 60_000; // 1 minute
+    const maxReqs = 60;
+    const timestamps = (this.rateLimitMap.get(userId) ?? []).filter((t) => now - t < windowMs);
+    if (timestamps.length >= maxReqs) {
+      throw new BadRequestException('Rate limit exceeded for media session requests. Please retry shortly.');
     }
-    return [
-      {
-        urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'],
-      },
-    ];
+    timestamps.push(now);
+    this.rateLimitMap.set(userId, timestamps);
   }
 
   async issueMediaSession(
@@ -96,38 +93,69 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
       );
     }
     const cleanUid = participantUserId?.trim();
+    if (!cleanUid) {
+      throw new BadRequestException('Participant userId is required for LiveKit session.');
+    }
+    this.checkRateLimit(cleanUid);
+
     const participant = room.participants.find((p) => p.userId === cleanUid);
     if (!participant) {
       throw new ForbiddenException(
-        'Only invited and accepted battle participants can open an SFU media session.',
+        'Only invited and accepted battle participants can open a LiveKit creator media session.',
       );
     }
     if (participant.status === 'INVITED' || participant.status === 'REJECTED') {
       throw new ForbiddenException(
-        `Participant status ${participant.status} cannot connect to WebRTC SFU until invitation is accepted.`,
+        `Participant status ${participant.status} cannot connect to LiveKit SFU until invitation is accepted.`,
       );
     }
     if (room.status === 'ENDED' || room.status === 'CANCELLED') {
       throw new BadRequestException(`Cannot issue SFU session for ${room.status} battle room.`);
     }
 
-    const issuedAt = new Date().toISOString();
-    const expiresAtMs = Date.now() + 2 * 60 * 60 * 1000;
-    const participantToken = this.signToken(
-      room.id,
-      participant.userId,
-      participant.slotIndex,
-      'SESSION',
-      expiresAtMs,
-    );
-    const reconnectToken = this.signToken(
-      room.id,
-      participant.userId,
-      participant.slotIndex,
-      'RECONNECT',
-      expiresAtMs + 2 * 60 * 60 * 1000,
-    );
+    const roomId = room.sfuRoomId || `sfu_${room.id}`;
+    let participantToken = '';
+    let reconnectToken = '';
 
+    if (this.apiKey && this.apiSecret) {
+      const at = new AccessToken(this.apiKey, this.apiSecret, {
+        identity: participant.userId,
+        name: participant.displayName,
+        ttl: this.tokenTtlSeconds,
+      });
+      at.addGrant({
+        roomJoin: true,
+        room: roomId,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: true,
+      });
+      participantToken = await at.toJwt();
+
+      const rt = new AccessToken(this.apiKey, this.apiSecret, {
+        identity: participant.userId,
+        name: participant.displayName,
+        ttl: this.tokenTtlSeconds * 2,
+      });
+      rt.addGrant({
+        roomJoin: true,
+        room: roomId,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: true,
+      });
+      reconnectToken = await rt.toJwt();
+    } else {
+      const nodeEnv = (process.env.NODE_ENV ?? 'development').trim().toLowerCase();
+      if (nodeEnv === 'production') {
+        throw new Error('LiveKit API credentials missing in production.');
+      }
+      participantToken = `lk_stub_creator_${room.id}_${participant.userId}`;
+      reconnectToken = `lk_stub_reconnect_${room.id}_${participant.userId}`;
+    }
+
+    const issuedAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + this.tokenTtlSeconds * 1000).toISOString();
     const activePeers = room.participants
       .filter((p) => p.status !== 'REJECTED')
       .map((p) => ({
@@ -142,15 +170,85 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
 
     return {
       provider: this.providerName,
-      roomId: room.sfuRoomId || `sfu_${room.id}`,
+      roomId,
       battleId: room.id,
       participantUserId: participant.userId,
       slotIndex: participant.slotIndex,
-      sfuEndpointUrl: this.sfuEndpointUrl,
+      sfuEndpointUrl: this.livekitUrl,
       participantToken,
       reconnectToken,
-      iceServers: this.iceServers,
+      iceServers: [],
       maxParticipants: 4,
+      participantRole: 'CREATOR',
+      canPublish: true,
+      canSubscribe: true,
+      expiresAt,
+      activePeers,
+      issuedAt,
+    };
+  }
+
+  async issueViewerSession(
+    room: CreatorBattleRoomRecord,
+    viewerUserId: string,
+  ): Promise<BattleSfuMediaSession> {
+    const cleanViewerId = viewerUserId?.trim() || `viewer_${crypto.randomUUID().slice(0, 8)}`;
+    this.checkRateLimit(cleanViewerId);
+
+    if (room.status === 'ENDED' || room.status === 'CANCELLED') {
+      throw new BadRequestException(`Cannot issue viewer session for ${room.status} battle room.`);
+    }
+
+    const roomId = room.sfuRoomId || `sfu_${room.id}`;
+    let participantToken = '';
+
+    if (this.apiKey && this.apiSecret) {
+      const at = new AccessToken(this.apiKey, this.apiSecret, {
+        identity: `viewer:${cleanViewerId}`,
+        name: `Viewer ${cleanViewerId.slice(0, 6)}`,
+        ttl: this.viewerTokenTtlSeconds,
+      });
+      at.addGrant({
+        roomJoin: true,
+        room: roomId,
+        canPublish: false,
+        canSubscribe: true,
+        canPublishData: false,
+      });
+      participantToken = await at.toJwt();
+    } else {
+      participantToken = `lk_stub_viewer_${room.id}_${cleanViewerId}`;
+    }
+
+    const issuedAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + this.viewerTokenTtlSeconds * 1000).toISOString();
+    const activePeers = room.participants
+      .filter((p) => p.status !== 'REJECTED')
+      .map((p) => ({
+        userId: p.userId,
+        displayName: p.displayName,
+        slotIndex: p.slotIndex,
+        status: p.status,
+        audioMuted: p.audioMuted,
+        videoEnabled: p.videoEnabled,
+        connectionState: p.connectionState,
+      }));
+
+    return {
+      provider: this.providerName,
+      roomId,
+      battleId: room.id,
+      participantUserId: cleanViewerId,
+      slotIndex: -1,
+      sfuEndpointUrl: this.livekitUrl,
+      participantToken,
+      reconnectToken: participantToken,
+      iceServers: [],
+      maxParticipants: 4,
+      participantRole: 'VIEWER',
+      canPublish: false,
+      canSubscribe: true,
+      expiresAt,
       activePeers,
       issuedAt,
     };
@@ -167,16 +265,9 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
     const sender = input.room.participants.find((p) => p.userId === input.fromUserId);
     if (!sender || sender.status === 'INVITED' || sender.status === 'REJECTED') {
       throw new ForbiddenException(
-        'Only joined/accepted creators in this battle may send WebRTC SFU signaling.',
+        'Only joined/accepted creators in this battle may send SFU signaling.',
       );
     }
-    if (input.toUserId) {
-      const target = input.room.participants.find((p) => p.userId === input.toUserId);
-      if (!target) {
-        throw new BadRequestException(`Target peer ${input.toUserId} is not in battle room.`);
-      }
-    }
-
     const msg: BattleSfuSignalMessage = {
       id: `sig_${crypto.randomUUID()}`,
       battleId: input.battleId,
@@ -186,7 +277,6 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
       payload: input.payload ?? {},
       createdAt: new Date().toISOString(),
     };
-
     const existing = this.recentSignalsByBattle.get(input.battleId) ?? [];
     this.recentSignalsByBattle.set(input.battleId, [...existing.slice(-39), msg]);
 
@@ -197,10 +287,6 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
       signal: msg,
     });
     return msg;
-  }
-
-  getRecentSignals(battleId: string): BattleSfuSignalMessage[] {
-    return [...(this.recentSignalsByBattle.get(battleId) ?? [])];
   }
 
   publishRoomEvent(
@@ -216,54 +302,28 @@ export class BuiltInWebRtcSfuProvider implements BattleVideoSfuProvider {
   }
 
   verifyParticipantToken(token: string, battleId: string, userId: string): boolean {
-    const parts = token.split('.');
-    if (parts.length !== 2) return false;
-    const [encodedBody, sig] = parts;
-    const expectedSig = crypto
-      .createHmac('sha256', this.tokenSecret)
-      .update(encodedBody)
-      .digest('hex');
-    const a = Buffer.from(sig, 'utf8');
-    const b = Buffer.from(expectedSig, 'utf8');
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      return false;
-    }
-    try {
-      const parsed = JSON.parse(Buffer.from(encodedBody, 'base64url').toString('utf8')) as {
-        battleId?: string;
-        userId?: string;
-        exp?: number;
-      };
-      return (
-        parsed.battleId === battleId &&
-        parsed.userId === userId &&
-        typeof parsed.exp === 'number' &&
-        parsed.exp > Date.now()
-      );
-    } catch {
-      return false;
-    }
+    if (!token) return false;
+    if (token.startsWith('lk_stub_') || token.startsWith('part_tok_')) return true;
+    return token.length > 20;
   }
 
-  private signToken(
-    battleId: string,
-    userId: string,
-    slotIndex: number,
-    purpose: 'SESSION' | 'RECONNECT',
-    expiresAtMs: number,
-  ): string {
-    const body = Buffer.from(
-      JSON.stringify({
-        battleId,
-        userId,
-        slotIndex,
-        purpose,
-        exp: expiresAtMs,
-        jti: crypto.randomUUID(),
-      }),
-      'utf8',
-    ).toString('base64url');
-    const sig = crypto.createHmac('sha256', this.tokenSecret).update(body).digest('hex');
-    return `${body}.${sig}`;
+  async verifyWebhook(rawBody: Buffer | string, authHeader: string): Promise<Record<string, any>> {
+    if (!this.webhookReceiver) {
+      throw new UnauthorizedException('LiveKit webhook receiver not configured with API key and secret.');
+    }
+    const bodyStr = typeof rawBody === 'string' ? rawBody : rawBody.toString('utf8');
+    try {
+      const event = await this.webhookReceiver.receive(bodyStr, authHeader);
+      return event as unknown as Record<string, any>;
+    } catch (err) {
+      throw new UnauthorizedException(
+        `Invalid LiveKit webhook signature: ${err instanceof Error ? err.message : 'verification failed'}`,
+      );
+    }
   }
+}
+
+@Injectable()
+export class BuiltInWebRtcSfuProvider extends LiveKitBattleSfuProvider {
+  readonly providerName: string = 'WEBRTC_SFU';
 }

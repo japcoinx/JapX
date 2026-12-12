@@ -149,14 +149,17 @@ export class LiveGiftsRepository implements OnModuleDestroy {
           );
         }
 
-        const linkedOwnerRes = await this.safeQueryOnPool(
-          `SELECT user_id FROM user_linked_wallets WHERE solana_address = $1 AND user_id <> $2 LIMIT 1`,
-          [addr, userId],
-        );
-        if (linkedOwnerRes.rows.length > 0) {
-          throw new ConflictException(
-            `Solana wallet ${addr} is already linked to a different account.`,
+        const ulwTbl = await client.query(`SELECT to_regclass('user_linked_wallets') AS tbl`);
+        if (ulwTbl.rows[0]?.tbl) {
+          const linkedOwnerRes = await client.query(
+            `SELECT user_id FROM user_linked_wallets WHERE solana_address = $1 AND user_id <> $2 LIMIT 1`,
+            [addr, userId],
           );
+          if (linkedOwnerRes.rows.length > 0) {
+            throw new ConflictException(
+              `Solana wallet ${addr} is already linked to a different account.`,
+            );
+          }
         }
 
         const existingRes = await client.query(
@@ -405,6 +408,40 @@ export class LiveGiftsRepository implements OnModuleDestroy {
       if (item.solanaAddress) addresses.add(item.solanaAddress.trim());
     }
     return [...addresses].filter(Boolean);
+  }
+
+  async getUserLinkedWalletRecords(userId: string): Promise<LinkedWalletRecord[]> {
+    const cleanId = userId?.trim();
+    if (!cleanId) return [];
+    if (this.pool) {
+      const res = await this.safeQueryOnPool(
+        `SELECT id, user_id, solana_address, wallet_role, created_at, updated_at
+         FROM user_linked_wallets WHERE user_id = $1`,
+        [cleanId],
+      );
+      if (res.rows.length > 0) {
+        return res.rows.map((r) => ({
+          id: String(r.id),
+          userId: String(r.user_id),
+          solanaAddress: String(r.solana_address),
+          walletRole: String(r.wallet_role ?? 'LINKED') as LinkedWalletRecord['walletRole'],
+          verified: true,
+          createdAt: new Date(String(r.created_at)).toISOString(),
+          updatedAt: new Date(String(r.updated_at)).toISOString(),
+        }));
+      }
+      const addrs = await this.getUserSolanaWallets(cleanId);
+      return addrs.map((addr, idx) => ({
+        id: `ulw_gen_${idx}_${cleanId}`,
+        userId: cleanId,
+        solanaAddress: addr,
+        walletRole: 'LINKED',
+        verified: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }));
+    }
+    return this.fallback.linkedWallets.get(cleanId) ?? [];
   }
 
   async getWalletOwnerUserIds(solanaAddress: string): Promise<string[]> {
@@ -744,6 +781,20 @@ export class LiveGiftsRepository implements OnModuleDestroy {
             }
             const rt = await this.fetchPersistedEventInClient(client, target.id);
             return { record: target, created: false, realtimeEvent: rt };
+          }
+          if (params.createIfMissing) {
+            const c = params.createIfMissing;
+            if (
+              target.liveId !== c.liveId ||
+              target.creatorUserId !== c.creatorUserId ||
+              target.senderUserId.trim().toLowerCase() !== c.senderUserId.trim().toLowerCase() ||
+              target.senderSolanaAddress !== c.senderSolanaAddress ||
+              target.recipientSolanaAddress !== c.recipientSolanaAddress ||
+              target.giftId !== c.giftId ||
+              target.quantity !== c.quantity
+            ) {
+              throw new ConflictException('Gift intent payload does not match confirmation request.');
+            }
           }
           const upd = await client.query(
             `UPDATE live_gift_transactions
@@ -2720,6 +2771,26 @@ export class LiveGiftsRepository implements OnModuleDestroy {
       );
       return assembleBattleRoomRecord(upd.rows[0], participants);
     });
+  }
+
+  async recordLiveKitWebhookEvent(event: Record<string, any>): Promise<void> {
+    if (!this.pool) return;
+    try {
+      await this.pool.query(
+        `INSERT INTO livekit_webhook_events (event_id, event_type, room_id, participant_identity, payload, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())
+         ON CONFLICT DO NOTHING`,
+        [
+          event.id ?? crypto.randomUUID(),
+          event.event ?? 'unknown',
+          event.room?.name ?? event.room_id ?? null,
+          event.participant?.identity ?? null,
+          JSON.stringify(event),
+        ],
+      );
+    } catch {
+      // non-blocking if table migration 009 isn't applied yet
+    }
   }
 
   async checkLedgerConsistency(): Promise<LedgerConsistencyReport> {

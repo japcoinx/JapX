@@ -1838,7 +1838,10 @@ data class CreatorBattleRoomDto(
     val updatedAt: String = "",
     val participants: List<CreatorBattleParticipantDto> = emptyList(),
     val teamAlphaScoreJap: Long = 0L,
-    val teamBetaScoreJap: Long = 0L
+    val teamBetaScoreJap: Long = 0L,
+    val hostLiveId: String? = null,
+    val title: String? = null,
+    val winningTeam: String? = null
 )
 
 @JsonClass(generateAdapter = false)
@@ -1860,7 +1863,9 @@ data class BattleMediaSessionDto(
     val reconnectToken: String = "",
     val iceServers: List<BattleIceServerDto> = emptyList(),
     val maxParticipants: Int = 4,
-    val expiresAt: String = ""
+    val expiresAt: String = "",
+    val participantUserId: String? = null,
+    val issuedAt: String? = null
 )
 
 @JsonClass(generateAdapter = false)
@@ -1875,7 +1880,9 @@ data class BattleInvitationDto(
     val participantStatus: String = "INVITED",
     val slotIndex: Int = 1,
     val team: String? = null,
-    val invitedAt: String = ""
+    val invitedAt: String = "",
+    val hostLiveId: String? = null,
+    val title: String? = null
 )
 
 @JsonClass(generateAdapter = false)
@@ -1945,7 +1952,9 @@ data class BattleSfuSignalDto(
     val toUserId: String? = null,
     val signalType: String = "",
     val payload: Map<String, Any?> = emptyMap(),
-    val sentAt: String = ""
+    val sentAt: String = "",
+    val id: String? = null,
+    val createdAt: String? = null
 )
 
 @JsonClass(generateAdapter = false)

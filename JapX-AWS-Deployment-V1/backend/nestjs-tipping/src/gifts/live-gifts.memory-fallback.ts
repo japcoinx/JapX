@@ -230,6 +230,20 @@ export class EphemeralMemoryGiftStore {
         }
         return { record: target, created: false, realtimeEvent: this.realtimeEvents.get(target.id) };
       }
+      if (params.createIfMissing) {
+        const c = params.createIfMissing;
+        if (
+          target.liveId !== c.liveId ||
+          target.creatorUserId !== c.creatorUserId ||
+          target.senderUserId.trim().toLowerCase() !== c.senderUserId.trim().toLowerCase() ||
+          target.senderSolanaAddress !== c.senderSolanaAddress ||
+          target.recipientSolanaAddress !== c.recipientSolanaAddress ||
+          target.giftId !== c.giftId ||
+          target.quantity !== c.quantity
+        ) {
+          throw new ConflictException('Gift intent payload does not match confirmation request.');
+        }
+      }
     } else if (params.createIfMissing) {
       const existingByIdem = this.idempotencyIndex.get(params.createIfMissing.idempotencyKey);
       if (existingByIdem) {

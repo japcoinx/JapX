@@ -29,6 +29,7 @@ import com.example.features.livestream.battle.BattleSfuSignalEvent
 import com.example.features.livestream.battle.BattleTeam
 import com.example.features.livestream.battle.CreatorBattleStageGrid
 import com.example.features.livestream.battle.SfuWebRtcBattleMediaEngine
+import com.example.features.livestream.battle.toDomain
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -257,6 +258,49 @@ class FourCreatorBattleTest {
         composeRule.onNodeWithTag("battle_gift_slot_0").assertDoesNotExist()
         composeRule.onNodeWithTag("battle_gift_slot_1").performClick()
         assertEquals("c1", giftedRecipient?.userId)
+    }
+
+    @Test
+    fun `BattleModels maps backend DISCONNECTED status and canonical backend battle DTO field names accurately`() {
+        assertEquals(BattleParticipantStatus.DISCONNECTED, BattleParticipantStatus.fromWire("DISCONNECTED"))
+
+        val roomDto = com.example.core.network.CreatorBattleRoomDto(
+            id = "battle_wire_1",
+            hostLiveId = "live_host_wire",
+            hostUserId = "host_wire",
+            title = "Canonical Arena",
+            mode = "2V2",
+            status = "ENDED",
+            winningTeam = "BETA",
+            teamAlphaScoreJap = 100L,
+            teamBetaScoreJap = 500L
+        )
+        val domainRoom = roomDto.toDomain()
+        assertEquals("live_host_wire", domainRoom.liveId)
+        assertEquals("Canonical Arena", domainRoom.hostDisplayName)
+        assertEquals(BattleTeam.BETA, domainRoom.winnerTeam)
+
+        val sessionDto = com.example.core.network.BattleMediaSessionDto(
+            provider = "WEBRTC_SFU",
+            battleId = "battle_wire_1",
+            roomId = "sfu_battle_wire_1",
+            participantUserId = "c1",
+            issuedAt = "2026-12-11T00:00:00Z"
+        )
+        val domainSession = sessionDto.toDomain()
+        assertEquals("c1", domainSession.userId)
+        assertEquals("2026-12-11T00:00:00Z", domainSession.expiresAt)
+
+        val signalDto = com.example.core.network.BattleSfuSignalDto(
+            id = "sig_canonical_1",
+            battleId = "battle_wire_1",
+            fromUserId = "c1",
+            signalType = "OFFER",
+            createdAt = "2026-12-11T00:00:01Z"
+        )
+        val domainSignal = signalDto.toDomain()
+        assertEquals("sig_canonical_1", domainSignal.signalId)
+        assertEquals("2026-12-11T00:00:01Z", domainSignal.sentAt)
     }
 
     private fun createTestMediaEngine(): SfuWebRtcBattleMediaEngine = SfuWebRtcBattleMediaEngine(

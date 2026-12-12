@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import * as crypto from 'node:crypto';
 import { Observable } from 'rxjs';
 import { SOLANA_JAP_MINT } from '../wallet/wallet-assets.registry';
@@ -69,7 +69,8 @@ export interface ConfirmLiveGiftDto {
 }
 
 export interface CreateBattleRoomDto {
-  hostLiveId: string;
+  hostLiveId?: string;
+  liveId?: string;
   hostDisplayName?: string;
   hostHandle?: string | null;
   hostAvatarUrl?: string | null;
@@ -427,18 +428,38 @@ export class LiveGiftsService {
 
     if (dto.intentId) {
       const pending = await this.repository.getTransactionById(dto.intentId);
-      if (pending) {
-        if (pending.senderUserId !== senderUserId) {
-          throw new ForbiddenException('Gift intent belongs to a different authenticated user.');
-        }
-        const pendingRegWallet = await this.repository.getCreatorSolanaWallet(pending.creatorUserId);
-        await this.assertNotSelfGift(sender, {
-          creatorUserId: pending.creatorUserId,
-          senderSolanaAddress: pending.senderSolanaAddress,
-          recipientSolanaAddress: pending.recipientSolanaAddress,
-          registeredCreatorWallet: pendingRegWallet,
-        });
+      if (!pending) {
+        throw new NotFoundException(`Pending gift intent not found: ${dto.intentId}`);
       }
+      if (pending.status === 'FAILED') {
+        throw new ConflictException('Cannot confirm a previously FAILED gift transaction.');
+      }
+      if (pending.senderUserId.trim().toLowerCase() !== senderUserId.trim().toLowerCase()) {
+        throw new ForbiddenException('Gift intent belongs to a different authenticated user.');
+      }
+      if (
+        pending.liveId !== liveId.trim() ||
+        pending.creatorUserId !== dto.creatorUserId.trim() ||
+        pending.giftId !== dto.giftId ||
+        pending.quantity !== dto.quantity ||
+        pending.senderSolanaAddress !== dto.senderSolanaAddress.trim() ||
+        pending.recipientSolanaAddress !== dto.recipientSolanaAddress.trim() ||
+        (dto.battleId !== undefined && (pending.battleId ?? null) !== (dto.battleId ?? null))
+      ) {
+        throw new ConflictException('Gift intent payload does not match confirmation request.');
+      }
+      const pendingRegWallet = await this.repository.getCreatorSolanaWallet(pending.creatorUserId);
+      if (pendingRegWallet && pendingRegWallet !== pending.recipientSolanaAddress) {
+        throw new BadRequestException(
+          'Recipient address does not match creator registered Solana wallet.',
+        );
+      }
+      await this.assertNotSelfGift(sender, {
+        creatorUserId: pending.creatorUserId,
+        senderSolanaAddress: pending.senderSolanaAddress,
+        recipientSolanaAddress: pending.recipientSolanaAddress,
+        registeredCreatorWallet: pendingRegWallet,
+      });
     }
 
     const gift = await this.repository.getGiftById(dto.giftId);
@@ -743,7 +764,7 @@ export class LiveGiftsService {
     }
 
     const room = await this.repository.createBattleRoom({
-      hostLiveId: dto.hostLiveId,
+      hostLiveId: (dto.hostLiveId || dto.liveId || '').trim(),
       hostUserId: host.userId,
       hostDisplayName: dto.hostDisplayName?.trim() || host.handle || host.userId,
       hostHandle: dto.hostHandle ?? host.handle ?? null,
@@ -897,6 +918,28 @@ export class LiveGiftsService {
   ): Promise<BattleSfuMediaSession> {
     const room = await this.getBattleRoom(battleId);
     return this.battleSfuProvider.issueMediaSession(room, userId);
+  }
+
+  async issueViewerBattleMediaSession(
+    battleId: string,
+    viewerUserId?: string,
+  ): Promise<BattleSfuMediaSession> {
+    const room = await this.getBattleRoom(battleId);
+    if (typeof this.battleSfuProvider.issueViewerSession === 'function') {
+      return this.battleSfuProvider.issueViewerSession(room, viewerUserId ?? '');
+    }
+    return this.battleSfuProvider.issueMediaSession(room, viewerUserId ?? '');
+  }
+
+  async handleLiveKitWebhook(rawBody: Buffer | string, authHeader: string): Promise<Record<string, any>> {
+    if (typeof this.battleSfuProvider.verifyWebhook !== 'function') {
+      throw new BadRequestException('Webhook verification not supported by current SFU provider.');
+    }
+    const event = await this.battleSfuProvider.verifyWebhook(rawBody, authHeader);
+    if (typeof this.repository.recordLiveKitWebhookEvent === 'function') {
+      await this.repository.recordLiveKitWebhookEvent(event);
+    }
+    return { received: true, eventType: event.event };
   }
 
   async relayBattleSignal(
@@ -1155,6 +1198,6 @@ export class LiveGiftsService {
         activeSubscribers: this.outboxWorker.hasObservedSubscribers() ? 1 : 0,
         outbox: outboxSummary,
       },
-    };
+    } as any;
   }
 }
